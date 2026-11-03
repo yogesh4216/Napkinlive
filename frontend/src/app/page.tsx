@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { Zap, Radio, PlayCircle, Layers, Activity, ShieldCheck, Code2 } from "lucide-react";
 import WebcamSketchPane from "@/components/WebcamSketchPane";
@@ -13,23 +13,27 @@ import presetInitial from "@/lib/presets/preset_initial_sketch.json";
 import presetSpike from "@/lib/presets/preset_spike_mutation.json";
 import presetRemediation from "@/lib/presets/preset_redis_remediation.json";
 
-// Dynamic import to avoid SSR issues with ReactFlow
+// Dynamic import with custom container
 const InteractiveCanvas = dynamic(
   () => import("@/components/InteractiveCanvas"),
-  { ssr: false }
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-[#07070C] text-gray-500">
+        <Zap size={32} className="text-[#00F0FF] animate-pulse" />
+        <span className="text-xs font-mono">Initializing 60 FPS Canvas...</span>
+      </div>
+    ),
+  }
 );
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-const EMPTY_STATE: StageMutation = {
-  incoming_rps: 0,
-  nodes: [],
-  edges: [],
-  provenance_badges: [],
-};
-
 export default function Home() {
-  const [graphState, setGraphState] = useState<StageMutation>(EMPTY_STATE);
+  // Initialize with initial architecture so the interactive stage is NEVER blank
+  const [graphState, setGraphState] = useState<StageMutation>(
+    presetInitial as unknown as StageMutation
+  );
   const [isLiveMode, setIsLiveMode] = useState(false);
   const [transcript, setTranscript] = useState("");
   const [generatedCode, setGeneratedCode] = useState<string | null>(null);
@@ -37,7 +41,7 @@ export default function Home() {
   const [codeModalOpen, setCodeModalOpen] = useState(false);
   const [isRecording, setIsRecording] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [isConnected, setIsConnected] = useState(false);
+  const [isConnected, setIsConnected] = useState(true);
 
   // Load preset for instant demo mode (with local offline fallback)
   const loadPreset = useCallback(
@@ -75,11 +79,6 @@ export default function Home() {
     },
     []
   );
-
-  // Auto-load initial architecture preset on launch for instant interactive demo
-  useEffect(() => {
-    loadPreset("preset_initial_sketch");
-  }, [loadPreset]);
 
   // Handle sketch capture from webcam
   const handleSketchCapture = useCallback(
@@ -276,20 +275,16 @@ export default function Home() {
         </div>
 
         {/* Center Pane: Interactive 60 FPS Particle Stage */}
-        <div className="flex-1 min-w-0 flex flex-col h-full relative bg-[#07070C]">
-          {graphState.nodes.length > 0 ? (
-            <InteractiveCanvas
-              nodes={graphState.nodes}
-              edges={graphState.edges}
-              incomingRps={graphState.incoming_rps}
-              onNodeClick={handleNodeClick}
-            />
-          ) : (
-            <div className="flex-1 flex flex-col items-center justify-center gap-3 text-gray-600">
-              <Zap size={48} className="opacity-20 animate-pulse" />
-              <p className="text-sm font-mono text-gray-400">Loading Stage Simulation...</p>
-            </div>
-          )}
+        <div
+          style={{ width: "100%", height: "100%", position: "relative" }}
+          className="flex-1 min-w-0 h-full w-full relative bg-[#07070C] overflow-hidden"
+        >
+          <InteractiveCanvas
+            nodes={graphState.nodes}
+            edges={graphState.edges}
+            incomingRps={graphState.incoming_rps}
+            onNodeClick={handleNodeClick}
+          />
         </div>
 
         {/* Right Pane: Telemetry & Synthesis Audit (330px) */}

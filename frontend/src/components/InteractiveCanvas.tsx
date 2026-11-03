@@ -46,7 +46,7 @@ export default function InteractiveCanvas({
       archNodes.map((n) => ({
         id: n.id,
         type: "system",
-        position: { x: (n.x ?? 0) * 880 + 40, y: (n.y ?? 0) * 480 + 30 },
+        position: { x: (n.x ?? 0) * 880 + 30, y: (n.y ?? 0) * 480 + 20 },
         data: {
           label: n.label,
           node_type: n.node_type,
@@ -122,6 +122,11 @@ export default function InteractiveCanvas({
 
     function animate(time: number) {
       if (!canvas || !ctx) return;
+      if (!canvas.clientWidth || !canvas.clientHeight) {
+        animFrameRef.current = requestAnimationFrame(animate);
+        return;
+      }
+
       canvas.width = canvas.clientWidth * window.devicePixelRatio;
       canvas.height = canvas.clientHeight * window.devicePixelRatio;
       ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
@@ -136,9 +141,9 @@ export default function InteractiveCanvas({
 
           particles.push({
             x: (srcNode.x ?? 0) * 880 + 150,
-            y: (srcNode.y ?? 0) * 480 + 65,
-            tx: (tgtNode.x ?? 0) * 880 + 40,
-            ty: (tgtNode.y ?? 0) * 480 + 65,
+            y: (srcNode.y ?? 0) * 480 + 55,
+            tx: (tgtNode.x ?? 0) * 880 + 30,
+            ty: (tgtNode.y ?? 0) * 480 + 55,
             progress: 0,
             speed: 0.009 + Math.random() * 0.008,
             color: getParticleColor(edge.source),
@@ -190,14 +195,18 @@ export default function InteractiveCanvas({
   }, [archNodes, archEdges, incomingRps, metrics]);
 
   return (
-    <div className="relative w-full h-full min-h-[480px] bg-[#0A0A0F] overflow-hidden">
+    <div
+      style={{ width: "100%", height: "100%", position: "relative" }}
+      className="w-full h-full bg-[#0A0A0F] overflow-hidden"
+    >
       <ReactFlow
+        style={{ width: "100%", height: "100%" }}
         nodes={rfNodes}
         edges={rfEdges}
         nodeTypes={nodeTypes}
         onNodeClick={handleNodeClick}
         fitView
-        fitViewOptions={{ padding: 0.25 }}
+        fitViewOptions={{ padding: 0.2 }}
         minZoom={0.2}
         maxZoom={1.8}
         proOptions={{ hideAttribution: true }}
@@ -224,7 +233,7 @@ export default function InteractiveCanvas({
       <canvas
         ref={canvasOverlayRef}
         className="absolute inset-0 w-full h-full pointer-events-none"
-        style={{ zIndex: 5 }}
+        style={{ zIndex: 5, width: "100%", height: "100%" }}
       />
 
       {/* Live System Telemetry HUD Bar */}
