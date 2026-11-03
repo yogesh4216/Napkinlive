@@ -12,8 +12,9 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import SystemNode from "./SystemNode";
-import { computeGraphPhysics, type SimNodeMetrics } from "@/lib/queuePhysics";
+import { computeGraphPhysics } from "@/lib/queuePhysics";
 import type { ArchNode, ArchEdge } from "@/lib/types";
+import { Activity, Gauge } from "lucide-react";
 
 interface InteractiveCanvasProps {
   nodes: ArchNode[];
@@ -33,7 +34,7 @@ export default function InteractiveCanvas({
   const canvasOverlayRef = useRef<HTMLCanvasElement>(null);
   const animFrameRef = useRef<number>(0);
 
-  // Compute queueing metrics
+  // Compute deterministic Little's Law / M/M/c queueing physics
   const metrics = useMemo(
     () => computeGraphPhysics(incomingRps, archNodes, archEdges),
     [incomingRps, archNodes, archEdges]
@@ -45,7 +46,7 @@ export default function InteractiveCanvas({
       archNodes.map((n) => ({
         id: n.id,
         type: "system",
-        position: { x: (n.x ?? 0) * 900, y: (n.y ?? 0) * 500 },
+        position: { x: (n.x ?? 0) * 880 + 40, y: (n.y ?? 0) * 480 + 30 },
         data: {
           label: n.label,
           node_type: n.node_type,
@@ -57,7 +58,7 @@ export default function InteractiveCanvas({
     [archNodes, metrics]
   );
 
-  // Convert ArchEdges → React Flow Edges
+  // Convert ArchEdges → React Flow Edges with glowing cyan paths
   const rfEdges: Edge[] = useMemo(
     () =>
       archEdges.map((e) => ({
@@ -65,11 +66,19 @@ export default function InteractiveCanvas({
         source: e.source,
         target: e.target,
         animated: true,
-        style: { stroke: "#00F0FF", strokeWidth: 2 },
-        label: e.traffic_split !== undefined && e.traffic_split < 1
-          ? `${Math.round(e.traffic_split * 100)}%`
-          : undefined,
-        labelStyle: { fill: "#9ca3af", fontSize: 10 },
+        style: {
+          stroke: "#00F0FF",
+          strokeWidth: 2.5,
+          filter: "drop-shadow(0 0 6px rgba(0,240,255,0.6))",
+        },
+        label:
+          e.traffic_split !== undefined && e.traffic_split < 1
+            ? `${Math.round(e.traffic_split * 100)}%`
+            : undefined,
+        labelStyle: { fill: "#00F0FF", fontSize: 10, fontFamily: "monospace", fontWeight: 700 },
+        labelBgStyle: { fill: "#0A0A0F", fillOpacity: 0.8 },
+        labelBgPadding: [4, 2] as [number, number],
+        labelBgBorderRadius: 4,
       })),
     [archEdges]
   );
@@ -81,7 +90,7 @@ export default function InteractiveCanvas({
     [onNodeClick]
   );
 
-  // Particle animation overlay
+  // 60 FPS HTML5 Canvas packet physics overlay
   useEffect(() => {
     const canvas = canvasOverlayRef.current;
     if (!canvas) return;
@@ -96,10 +105,11 @@ export default function InteractiveCanvas({
       progress: number;
       speed: number;
       color: string;
+      size: number;
     };
 
     const particles: Particle[] = [];
-    const spawnRate = Math.min(incomingRps / 500, 8);
+    const spawnRate = Math.min(incomingRps / 400, 12);
     let lastSpawn = 0;
 
     function getParticleColor(nodeId: string): string {
@@ -117,7 +127,7 @@ export default function InteractiveCanvas({
       ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
       ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
 
-      // Spawn particles along edges
+      // Spawn packets along topological edges
       if (time - lastSpawn > 1000 / Math.max(spawnRate, 1)) {
         archEdges.forEach((edge) => {
           const srcNode = archNodes.find((n) => n.id === edge.source);
@@ -125,19 +135,20 @@ export default function InteractiveCanvas({
           if (!srcNode || !tgtNode || srcNode.status === "down") return;
 
           particles.push({
-            x: (srcNode.x ?? 0) * 900 + 90,
-            y: (srcNode.y ?? 0) * 500 + 30,
-            tx: (tgtNode.x ?? 0) * 900,
-            ty: (tgtNode.y ?? 0) * 500 + 30,
+            x: (srcNode.x ?? 0) * 880 + 150,
+            y: (srcNode.y ?? 0) * 480 + 65,
+            tx: (tgtNode.x ?? 0) * 880 + 40,
+            ty: (tgtNode.y ?? 0) * 480 + 65,
             progress: 0,
-            speed: 0.008 + Math.random() * 0.012,
+            speed: 0.009 + Math.random() * 0.008,
             color: getParticleColor(edge.source),
+            size: incomingRps > 10000 ? 3.5 : 2.5,
           });
         });
         lastSpawn = time;
       }
 
-      // Update & draw particles
+      // Update & render packet particles
       for (let i = particles.length - 1; i >= 0; i--) {
         const p = particles[i];
         p.progress += p.speed;
@@ -145,21 +156,28 @@ export default function InteractiveCanvas({
           particles.splice(i, 1);
           continue;
         }
+
         const cx = p.x + (p.tx - p.x) * p.progress;
         const cy = p.y + (p.ty - p.y) * p.progress;
-        const alpha = p.progress < 0.1 ? p.progress * 10 : p.progress > 0.9 ? (1 - p.progress) * 10 : 1;
+        const alpha =
+          p.progress < 0.1
+            ? p.progress * 10
+            : p.progress > 0.85
+            ? (1 - p.progress) * 6.6
+            : 1;
 
+        // Packet core
         ctx.beginPath();
-        ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+        ctx.arc(cx, cy, p.size, 0, Math.PI * 2);
         ctx.fillStyle = p.color;
-        ctx.globalAlpha = alpha * 0.8;
+        ctx.globalAlpha = Math.max(alpha, 0) * 0.9;
         ctx.fill();
 
-        // Glow
+        // Neon photon halo
         ctx.beginPath();
-        ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+        ctx.arc(cx, cy, p.size * 2.5, 0, Math.PI * 2);
         ctx.fillStyle = p.color;
-        ctx.globalAlpha = alpha * 0.15;
+        ctx.globalAlpha = Math.max(alpha, 0) * 0.25;
         ctx.fill();
         ctx.globalAlpha = 1;
       }
@@ -172,20 +190,23 @@ export default function InteractiveCanvas({
   }, [archNodes, archEdges, incomingRps, metrics]);
 
   return (
-    <div className="relative flex-1 h-full">
+    <div className="relative w-full h-full min-h-[480px] bg-[#0A0A0F] overflow-hidden">
       <ReactFlow
         nodes={rfNodes}
         edges={rfEdges}
         nodeTypes={nodeTypes}
         onNodeClick={handleNodeClick}
         fitView
-        fitViewOptions={{ padding: 0.3 }}
-        minZoom={0.3}
-        maxZoom={2}
+        fitViewOptions={{ padding: 0.25 }}
+        minZoom={0.2}
+        maxZoom={1.8}
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={20} size={1} color="#333" />
-        <Controls position="bottom-left" />
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="#222235" />
+        <Controls
+          position="bottom-left"
+          className="!bg-[#121224] !border !border-white/10 !rounded-xl !overflow-hidden !shadow-xl"
+        />
         <MiniMap
           nodeColor={(node) => {
             const d = node.data as { status?: string };
@@ -193,28 +214,49 @@ export default function InteractiveCanvas({
             if (d?.status === "degraded") return "#FFAA00";
             return "#39FF14";
           }}
-          maskColor="rgba(10, 10, 15, 0.7)"
+          maskColor="rgba(10, 10, 15, 0.8)"
+          className="!bg-[#121224] !border !border-white/10 !rounded-xl !shadow-xl"
           position="bottom-right"
         />
       </ReactFlow>
 
-      {/* Particle overlay */}
+      {/* 60 FPS Particle Physics Canvas Overlay */}
       <canvas
         ref={canvasOverlayRef}
         className="absolute inset-0 w-full h-full pointer-events-none"
-        style={{ zIndex: 10 }}
+        style={{ zIndex: 5 }}
       />
 
-      {/* RPS indicator */}
-      <div className="absolute top-3 left-3 glass-card px-3 py-1.5 flex items-center gap-2 z-20">
-        <span className="text-[10px] text-gray-400 uppercase tracking-wider">
-          Traffic
-        </span>
-        <span className="text-sm font-mono text-cyber-cyan font-bold">
-          {incomingRps.toLocaleString()} RPS
-        </span>
+      {/* Live System Telemetry HUD Bar */}
+      <div className="absolute top-4 left-4 z-10 flex items-center gap-3">
+        <div className="glass-card px-3.5 py-1.5 flex items-center gap-2.5 bg-[#0F0F1A]/85 backdrop-blur-md border border-white/10 shadow-lg">
+          <Activity
+            size={14}
+            className={incomingRps > 10000 ? "text-[#FF3366] animate-pulse" : "text-[#00F0FF]"}
+          />
+          <span className="text-[10px] font-mono text-gray-400 uppercase tracking-widest">
+            Traffic
+          </span>
+          <span
+            className={`text-sm font-mono font-bold ${
+              incomingRps > 10000 ? "text-[#FF3366]" : "text-[#00F0FF]"
+            }`}
+          >
+            {incomingRps.toLocaleString()} RPS
+          </span>
+          {incomingRps > 10000 && (
+            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[#FF3366]/20 text-[#FF3366] border border-[#FF3366]/30">
+              10× SPARK PEAK
+            </span>
+          )}
+        </div>
+
+        <div className="glass-card px-3 py-1.5 flex items-center gap-2 bg-[#0F0F1A]/85 backdrop-blur-md border border-white/10 shadow-lg">
+          <Gauge size={13} className="text-[#39FF14]" />
+          <span className="text-[10px] font-mono text-gray-400">Little&apos;s Law Engine</span>
+          <span className="text-[10px] font-mono font-bold text-[#39FF14]">60 FPS</span>
+        </div>
       </div>
     </div>
   );
 }
-

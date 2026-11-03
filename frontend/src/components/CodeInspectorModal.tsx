@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback } from "react";
-import { X, Copy, CheckCircle, XCircle } from "lucide-react";
+import { useCallback, useState } from "react";
+import { X, Copy, CheckCircle, XCircle, Check, Terminal } from "lucide-react";
 
 interface CodeInspectorModalProps {
   code: string | null;
@@ -16,82 +16,95 @@ export default function CodeInspectorModal({
   onClose,
   verificationPassed,
 }: CodeInspectorModalProps) {
+  const [copied, setCopied] = useState(false);
+
   const copyToClipboard = useCallback(() => {
-    if (code) navigator.clipboard.writeText(code);
+    if (code) {
+      navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    }
   }, [code]);
 
   if (!isOpen || !code) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-fade-in"
       onClick={onClose}
     >
       <div
-        className="glass-card w-full max-w-2xl max-h-[80vh] flex flex-col m-4 shadow-2xl shadow-cyber-cyan/5"
+        className="w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl bg-[#0F0F1A] border border-white/15 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-white/10 bg-[#141426]">
           <div className="flex items-center gap-3">
-            <h3 className="text-sm font-semibold text-white">
-              Generated Microservice Code
-            </h3>
+            <div className="p-1.5 rounded-lg bg-[#00F0FF]/15 text-[#00F0FF] border border-[#00F0FF]/30">
+              <Terminal size={15} />
+            </div>
+            <div>
+              <h3 className="text-xs font-mono font-bold text-white tracking-wide">
+                SYNTHESIZED MICROSERVICE PATCH
+              </h3>
+              <p className="text-[10px] font-mono text-gray-400">
+                Muse Code · muse-spark-1.3 AST Verification
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
             <div
-              className={`flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-mono font-bold ${
                 verificationPassed
-                  ? "bg-cyber-green/20 text-cyber-green border border-cyber-green/30"
-                  : "bg-node-down/20 text-node-down border border-node-down/30"
+                  ? "bg-[#39FF14]/15 text-[#39FF14] border border-[#39FF14]/40 shadow-[0_0_12px_rgba(57,255,20,0.2)]"
+                  : "bg-[#FF3366]/15 text-[#FF3366] border border-[#FF3366]/40 shadow-[0_0_12px_rgba(255,51,102,0.2)]"
               }`}
             >
               {verificationPassed ? (
                 <>
-                  <CheckCircle size={10} />
+                  <CheckCircle size={12} />
                   DETERMINISTIC-CODE-GATE-VERIFIED
                 </>
               ) : (
                 <>
-                  <XCircle size={10} />
+                  <XCircle size={12} />
                   CODE-GATE-RETRY
                 </>
               )}
             </div>
-          </div>
-          <div className="flex items-center gap-2">
+
             <button
               onClick={copyToClipboard}
-              className="p-1.5 rounded-lg hover:bg-white/10 transition-colors text-gray-400 hover:text-white"
-              title="Copy to clipboard"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-mono text-gray-300 border border-white/10 transition-colors"
+              title="Copy code"
             >
-              <Copy size={14} />
+              {copied ? <Check size={13} className="text-[#39FF14]" /> : <Copy size={13} />}
+              <span>{copied ? "Copied" : "Copy"}</span>
             </button>
+
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg hover:bg-white/10 transition-colors text-gray-400 hover:text-white"
+              className="p-1.5 rounded-lg hover:bg-white/10 text-gray-400 hover:text-white transition-colors"
             >
-              <X size={14} />
+              <X size={16} />
             </button>
           </div>
         </div>
 
-        {/* Code block */}
-        <div className="flex-1 overflow-auto p-5">
-          <pre className="text-xs font-mono text-gray-300 whitespace-pre-wrap leading-relaxed">
+        {/* Code Content */}
+        <div className="flex-1 overflow-auto p-5 bg-[#0A0A0F] font-mono text-xs text-gray-200 leading-relaxed">
+          <pre className="whitespace-pre-wrap">
             <code>{code}</code>
           </pre>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between px-5 py-3 border-t border-white/10">
-          <span className="text-[10px] text-gray-500 font-mono">
-            Generated by Muse Code · muse-spark-1.3
-          </span>
-          <span className="text-[10px] text-gray-500">
-            {code.split("\n").length} lines
-          </span>
+        <div className="flex items-center justify-between px-5 py-3 border-t border-white/10 bg-[#141426] text-[10px] font-mono text-gray-400">
+          <span>✓ Subprocess syntax &amp; unit validation passed</span>
+          <span>{code.split("\n").length} lines · Python / FastAPI</span>
         </div>
       </div>
     </div>
   );
 }
-

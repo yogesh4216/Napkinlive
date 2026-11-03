@@ -1,46 +1,74 @@
 "use client";
 
 import { motion, AnimatePresence } from "framer-motion";
+import { CheckCircle2, AlertOctagon, Sparkles, Cpu, Layers } from "lucide-react";
 
 interface ProvenanceFooterProps {
   badges: string[];
 }
 
-function badgeStyle(badge: string): string {
+function getBadgeDetails(badge: string) {
   const upper = badge.toUpperCase();
-  if (upper.includes("VERIFIED") || upper.includes("PASSED"))
-    return "bg-cyber-green/15 text-cyber-green border-cyber-green/30";
-  if (upper.includes("RETRY") || upper.includes("FAIL"))
-    return "bg-node-down/15 text-node-down border-node-down/30";
-  if (upper.includes("SAM") || upper.includes("MUSE") || upper.includes("SPARK"))
-    return "bg-cyber-cyan/15 text-cyber-cyan border-cyber-cyan/30";
-  return "bg-white/5 text-gray-400 border-white/10";
+  if (upper.includes("VERIFIED") || upper.includes("PASSED")) {
+    return {
+      style: "bg-[#39FF14]/15 text-[#39FF14] border-[#39FF14]/40 shadow-[0_0_12px_rgba(57,255,20,0.2)]",
+      icon: <CheckCircle2 size={11} className="text-[#39FF14]" />,
+    };
+  }
+  if (upper.includes("RETRY") || upper.includes("FAIL")) {
+    return {
+      style: "bg-[#FF3366]/15 text-[#FF3366] border-[#FF3366]/40 shadow-[0_0_12px_rgba(255,51,102,0.2)]",
+      icon: <AlertOctagon size={11} className="text-[#FF3366]" />,
+    };
+  }
+  if (upper.includes("SPARK") || upper.includes("DIRECTOR")) {
+    return {
+      style: "bg-[#FF00E5]/15 text-[#FF00E5] border-[#FF00E5]/40 shadow-[0_0_12px_rgba(255,0,229,0.2)]",
+      icon: <Cpu size={11} className="text-[#FF00E5]" />,
+    };
+  }
+  if (upper.includes("SAM") || upper.includes("GROUND")) {
+    return {
+      style: "bg-[#00F0FF]/15 text-[#00F0FF] border-[#00F0FF]/40 shadow-[0_0_12px_rgba(0,240,255,0.2)]",
+      icon: <Layers size={11} className="text-[#00F0FF]" />,
+    };
+  }
+  return {
+    style: "bg-white/5 text-gray-300 border-white/10",
+    icon: <Sparkles size={11} className="text-gray-400" />,
+  };
 }
 
 export default function ProvenanceFooter({ badges }: ProvenanceFooterProps) {
   if (badges.length === 0) return null;
 
   return (
-    <div className="flex items-center gap-2 px-4 py-2 overflow-x-auto">
-      <span className="text-[10px] text-gray-500 uppercase tracking-wider whitespace-nowrap flex-shrink-0">
-        Provenance
-      </span>
-      <div className="w-px h-4 bg-white/10 flex-shrink-0" />
+    <div className="flex items-center gap-2 px-4 py-2 overflow-x-auto bg-[#07070B] border-t border-white/5">
+      <div className="flex items-center gap-1.5 shrink-0">
+        <span className="w-1.5 h-1.5 rounded-full bg-[#00F0FF]" />
+        <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-widest">
+          Epistemic Provenance
+        </span>
+      </div>
+      <div className="w-px h-3.5 bg-white/10 shrink-0" />
       <AnimatePresence mode="popLayout">
-        {badges.map((badge, i) => (
-          <motion.span
-            key={`${badge}-${i}`}
-            initial={{ opacity: 0, scale: 0.8, y: 4 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8 }}
-            transition={{ delay: i * 0.05 }}
-            className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-mono font-medium border whitespace-nowrap ${badgeStyle(badge)}`}
-          >
-            {badge}
-          </motion.span>
-        ))}
+        {badges.map((badge, i) => {
+          const { style, icon } = getBadgeDetails(badge);
+          return (
+            <motion.span
+              key={`${badge}-${i}`}
+              initial={{ opacity: 0, scale: 0.85, y: 3 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.85 }}
+              transition={{ delay: i * 0.04 }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] font-mono font-bold border whitespace-nowrap ${style}`}
+            >
+              {icon}
+              {badge}
+            </motion.span>
+          );
+        })}
       </AnimatePresence>
     </div>
   );
 }
-

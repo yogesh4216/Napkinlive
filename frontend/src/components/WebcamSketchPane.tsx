@@ -1,23 +1,24 @@
 "use client";
 
 import { useRef, useState, useCallback, useEffect } from "react";
-import { Camera, Upload, Video, VideoOff } from "lucide-react";
+import { Camera, Upload, Video, VideoOff, Scan, FileImage } from "lucide-react";
 
 interface WebcamSketchPaneProps {
   onCapture: (blob: Blob) => void;
+  onSampleSelect?: () => void;
   samMasks?: unknown;
   isActive: boolean;
 }
 
 export default function WebcamSketchPane({
   onCapture,
+  onSampleSelect,
   samMasks,
   isActive,
 }: WebcamSketchPaneProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [hasCamera, setHasCamera] = useState(false);
   const [cameraActive, setCameraActive] = useState(false);
   const [lastCapture, setLastCapture] = useState<string | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -31,10 +32,10 @@ export default function WebcamSketchPane({
         videoRef.current.srcObject = stream;
         streamRef.current = stream;
         setCameraActive(true);
-        setHasCamera(true);
       }
-    } catch {
-      setHasCamera(false);
+    } catch (err) {
+      console.warn("Camera not accessible:", err);
+      setCameraActive(false);
     }
   }, []);
 
@@ -91,25 +92,35 @@ export default function WebcamSketchPane({
   }, [isActive, cameraActive, captureFrame]);
 
   return (
-    <div className="flex flex-col h-full glass-card p-3 gap-3">
+    <div className="glass-card flex flex-col h-full p-3.5 gap-3 bg-[#0F0F1A]/90 border border-white/10 shadow-xl">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between pb-2 border-b border-white/10">
         <div className="flex items-center gap-2">
-          <Camera size={16} className="text-cyber-cyan" />
-          <span className="text-sm font-semibold">Sketch Capture</span>
+          <div className="p-1.5 rounded-lg bg-[#00F0FF]/10 text-[#00F0FF] border border-[#00F0FF]/20">
+            <Camera size={14} />
+          </div>
+          <div>
+            <h2 className="text-xs font-semibold text-white tracking-wide uppercase">
+              Paper Sketch Feed
+            </h2>
+            <span className="text-[10px] text-gray-400 font-mono">
+              SAM 3.1 Spatial Grounding
+            </span>
+          </div>
         </div>
-        {cameraActive && isActive && (
-          <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-node-down animate-pulse" />
-            <span className="text-[10px] text-node-down font-medium uppercase tracking-wider">
+
+        {cameraActive && (
+          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#FF3366]/20 border border-[#FF3366]/40">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#FF3366] animate-ping" />
+            <span className="text-[10px] text-[#FF3366] font-mono font-bold uppercase tracking-wider">
               Live
             </span>
           </div>
         )}
       </div>
 
-      {/* Video / Placeholder */}
-      <div className="relative flex-1 rounded-lg overflow-hidden bg-obsidian border border-white/5 min-h-[200px]">
+      {/* Video Viewport / Sketch Target */}
+      <div className="relative flex-1 min-h-[220px] rounded-xl overflow-hidden bg-[#0A0A0F] border border-white/10 flex flex-col items-center justify-center group">
         <video
           ref={videoRef}
           autoPlay
@@ -121,75 +132,101 @@ export default function WebcamSketchPane({
         />
         <canvas ref={canvasRef} className="hidden" />
 
+        {/* Viewport Reticle / Grid Overlay */}
+        <div className="absolute inset-0 pointer-events-none opacity-20">
+          <div className="w-full h-full bg-[radial-gradient(#00F0FF_1px,transparent_1px)] [background-size:16px_16px]" />
+          <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-[#00F0FF]" />
+          <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-[#00F0FF]" />
+          <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-[#00F0FF]" />
+          <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-[#00F0FF]" />
+        </div>
+
         {!cameraActive && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 text-gray-500">
+          <div className="relative z-10 flex flex-col items-center text-center p-4 gap-3">
             {lastCapture ? (
               <img
                 src={lastCapture}
-                alt="Last capture"
-                className="absolute inset-0 w-full h-full object-contain opacity-60"
+                alt="Captured Sketch"
+                className="w-full h-36 object-contain rounded-lg border border-white/10"
               />
             ) : (
               <>
-                <Camera size={48} className="opacity-30" />
-                <p className="text-xs text-center px-4">
-                  Start camera or upload a sketch image
-                </p>
+                <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 group-hover:text-[#00F0FF] group-hover:border-[#00F0FF]/30 transition-all">
+                  <Scan size={24} />
+                </div>
+                <div>
+                  <p className="text-xs font-medium text-gray-200">
+                    Place paper sketch in frame
+                  </p>
+                  <p className="text-[11px] text-gray-500 mt-0.5">
+                    Webcam or mobile camera over physical marker ink
+                  </p>
+                </div>
               </>
             )}
           </div>
         )}
 
-        {/* SAM mask overlay placeholder */}
+        {/* SAM 3.1 Mask badge overlay */}
         {samMasks != null && (
-          <div className="absolute top-2 right-2 px-2 py-1 rounded text-[10px] font-mono bg-cyber-cyan/20 text-cyber-cyan border border-cyber-cyan/30">
-            SAM-3.1 MASKS ACTIVE
+          <div className="absolute top-3 right-3 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[#00F0FF]/20 text-[#00F0FF] border border-[#00F0FF]/40 backdrop-blur-md shadow-md animate-fade-in flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#00F0FF] animate-pulse" />
+            SAM 3.1 MASKS GROUNDED
           </div>
         )}
       </div>
 
-      {/* Controls */}
-      <div className="flex gap-2">
-        <button
-          onClick={cameraActive ? stopCamera : startCamera}
-          className={`flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium transition-all ${
-            cameraActive
-              ? "bg-node-down/20 text-node-down border border-node-down/30 hover:bg-node-down/30"
-              : "bg-cyber-cyan/20 text-cyber-cyan border border-cyber-cyan/30 hover:bg-cyber-cyan/30"
-          }`}
-        >
-          {cameraActive ? <VideoOff size={14} /> : <Video size={14} />}
-          {cameraActive ? "Stop Camera" : "Start Camera"}
-        </button>
-
-        {cameraActive && (
+      {/* Action Controls */}
+      <div className="flex flex-col gap-2">
+        <div className="flex gap-2">
           <button
-            onClick={captureFrame}
-            className="flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-cyber-magenta/20 text-cyber-magenta border border-cyber-magenta/30 hover:bg-cyber-magenta/30 transition-all"
+            onClick={cameraActive ? stopCamera : startCamera}
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold font-mono transition-all duration-200 ${
+              cameraActive
+                ? "bg-[#FF3366]/20 text-[#FF3366] border border-[#FF3366]/40 hover:bg-[#FF3366]/30"
+                : "bg-[#00F0FF]/15 text-[#00F0FF] border border-[#00F0FF]/40 hover:bg-[#00F0FF]/25 shadow-[0_0_15px_rgba(0,240,255,0.15)]"
+            }`}
           >
-            <Camera size={14} />
-            Capture
+            {cameraActive ? <VideoOff size={14} /> : <Video size={14} />}
+            {cameraActive ? "Stop Camera" : "Enable Camera"}
           </button>
-        )}
 
-        {!cameraActive && (
-          <>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept="image/*"
-              onChange={handleFileUpload}
-              className="hidden"
-            />
+          {cameraActive && (
             <button
-              onClick={() => fileInputRef.current?.click()}
-              className="flex-1 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-medium bg-glass-light text-gray-300 border border-white/10 hover:bg-white/10 transition-all"
+              onClick={captureFrame}
+              className="flex items-center justify-center gap-1.5 py-2 px-4 rounded-lg text-xs font-semibold font-mono bg-[#FF00E5]/20 text-[#FF00E5] border border-[#FF00E5]/40 hover:bg-[#FF00E5]/30 shadow-[0_0_15px_rgba(255,0,229,0.2)] transition-all"
             >
-              <Upload size={14} />
-              Upload
+              <Camera size={14} />
+              Ground
             </button>
-          </>
-        )}
+          )}
+        </div>
+
+        <div className="flex gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleFileUpload}
+            className="hidden"
+          />
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-[11px] font-mono text-gray-300 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
+          >
+            <Upload size={12} />
+            Upload Photo
+          </button>
+          {onSampleSelect && (
+            <button
+              onClick={onSampleSelect}
+              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-[11px] font-mono text-gray-300 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
+            >
+              <FileImage size={12} />
+              Sample Paper
+            </button>
+          )}
+        </div>
       </div>
     </div>
   );

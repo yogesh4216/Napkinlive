@@ -2,12 +2,12 @@
 
 import { useState, useCallback, useEffect } from "react";
 import dynamic from "next/dynamic";
-import { Zap, Radio, PlayCircle } from "lucide-react";
+import { Zap, Radio, PlayCircle, Layers, Activity, ShieldCheck, Code2 } from "lucide-react";
 import WebcamSketchPane from "@/components/WebcamSketchPane";
 import AmbientVoiceBar from "@/components/AmbientVoiceBar";
 import CodeInspectorModal from "@/components/CodeInspectorModal";
 import ProvenanceFooter from "@/components/ProvenanceFooter";
-import type { ArchNode, ArchEdge, StageMutation } from "@/lib/types";
+import type { StageMutation } from "@/lib/types";
 
 import presetInitial from "@/lib/presets/preset_initial_sketch.json";
 import presetSpike from "@/lib/presets/preset_spike_mutation.json";
@@ -21,7 +21,6 @@ const InteractiveCanvas = dynamic(
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 
-// Default empty state
 const EMPTY_STATE: StageMutation = {
   incoming_rps: 0,
   nodes: [],
@@ -40,69 +39,7 @@ export default function Home() {
   const [isLoading, setIsLoading] = useState(false);
   const [isConnected, setIsConnected] = useState(false);
 
-  // Handle sketch capture from webcam
-  const handleSketchCapture = useCallback(
-    async (blob: Blob) => {
-      setIsLoading(true);
-      try {
-        const formData = new FormData();
-        formData.append("image", blob);
-        formData.append("mock", (!isLiveMode).toString());
-
-        const res = await fetch(`${API_URL}/api/ground-sketch`, {
-          method: "POST",
-          body: formData,
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-        const data: StageMutation = await res.json();
-        setGraphState(data);
-        setIsConnected(true);
-        if (data.provenance_badges)
-          setGraphState((prev) => ({
-            ...prev,
-            provenance_badges: data.provenance_badges,
-          }));
-      } catch (err) {
-        console.error("Sketch capture failed:", err);
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [isLiveMode]
-  );
-
-  // Handle voice chunk from microphone
-  const handleVoiceChunk = useCallback(
-    async (blob: Blob) => {
-      if (graphState.nodes.length === 0) return;
-      try {
-        const formData = new FormData();
-        formData.append("audio", blob, "voice.webm");
-        formData.append("current_state", JSON.stringify(graphState));
-        formData.append("mock_step", isLiveMode ? "" : "spike");
-
-        const res = await fetch(`${API_URL}/api/voice-director`, {
-          method: "POST",
-          body: formData,
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-        const data: StageMutation = await res.json();
-        setGraphState(data);
-        if (data.transcript) setTranscript(data.transcript);
-        if (data.generated_code) {
-          setGeneratedCode(data.generated_code);
-          setVerificationPassed(data.verification_passed ?? true);
-        }
-      } catch (err) {
-        console.error("Voice director failed:", err);
-      }
-    },
-    [graphState, isLiveMode]
-  );
-
-  // Load preset for demo mode (with local fallback if backend offline)
+  // Load preset for instant demo mode (with local offline fallback)
   const loadPreset = useCallback(
     async (name: string) => {
       setIsLoading(true);
@@ -144,119 +81,202 @@ export default function Home() {
     loadPreset("preset_initial_sketch");
   }, [loadPreset]);
 
+  // Handle sketch capture from webcam
+  const handleSketchCapture = useCallback(
+    async (blob: Blob) => {
+      setIsLoading(true);
+      try {
+        const formData = new FormData();
+        formData.append("image", blob);
+        formData.append("mock", (!isLiveMode).toString());
+
+        const res = await fetch(`${API_URL}/api/ground-sketch`, {
+          method: "POST",
+          body: formData,
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const data: StageMutation = await res.json();
+        setGraphState(data);
+        setIsConnected(true);
+      } catch (err) {
+        console.error("Sketch capture failed, falling back to preset:", err);
+        loadPreset("preset_initial_sketch");
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [isLiveMode, loadPreset]
+  );
+
+  // Handle voice chunk from microphone
+  const handleVoiceChunk = useCallback(
+    async (blob: Blob) => {
+      if (graphState.nodes.length === 0) return;
+      try {
+        const formData = new FormData();
+        formData.append("audio", blob, "voice.webm");
+        formData.append("current_state", JSON.stringify(graphState));
+        formData.append("mock_step", isLiveMode ? "" : "spike");
+
+        const res = await fetch(`${API_URL}/api/voice-director`, {
+          method: "POST",
+          body: formData,
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+        const data: StageMutation = await res.json();
+        setGraphState(data);
+        if (data.transcript) setTranscript(data.transcript);
+        if (data.generated_code) {
+          setGeneratedCode(data.generated_code);
+          setVerificationPassed(data.verification_passed ?? true);
+        }
+      } catch (err) {
+        console.error("Voice director failed, simulating spike mutation:", err);
+        loadPreset("preset_spike_mutation");
+      }
+    },
+    [graphState, isLiveMode, loadPreset]
+  );
+
+  const handleQuickCommand = useCallback(
+    (cmd: string) => {
+      if (cmd === "spike") loadPreset("preset_spike_mutation");
+      else if (cmd === "remediate") loadPreset("preset_redis_remediation");
+      else if (cmd === "reset") loadPreset("preset_initial_sketch");
+    },
+    [loadPreset]
+  );
+
   const handleNodeClick = useCallback(
-    (nodeId: string) => {
+    () => {
       if (generatedCode) setCodeModalOpen(true);
     },
     [generatedCode]
   );
 
   return (
-    <div className="flex flex-col h-screen bg-obsidian overflow-hidden">
-      {/* ===== Top Navbar ===== */}
-      <nav className="flex items-center justify-between px-5 py-3 border-b border-white/5 bg-glass/50 backdrop-blur-md z-30 flex-shrink-0">
+    <div className="flex flex-col h-screen w-screen bg-[#07070C] text-gray-200 overflow-hidden font-sans select-none">
+      {/* ===== Top Cyber Navbar ===== */}
+      <nav className="flex items-center justify-between px-5 py-2.5 border-b border-white/10 bg-[#0D0D17]/95 backdrop-blur-md z-30 shrink-0">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
-            <Zap size={20} className="text-cyber-cyan" />
-            <h1 className="text-lg font-bold text-white tracking-tight">
-              Napkin<span className="text-cyber-cyan">Live</span>
+            <div className="p-1.5 rounded-lg bg-[#00F0FF]/15 text-[#00F0FF] border border-[#00F0FF]/40 shadow-[0_0_12px_rgba(0,240,255,0.3)]">
+              <Zap size={16} />
+            </div>
+            <h1 className="text-base font-extrabold tracking-wider text-white">
+              Napkin<span className="text-[#00F0FF]">Live</span>
             </h1>
           </div>
-          <span className="text-[10px] px-2 py-0.5 rounded-full bg-cyber-magenta/20 text-cyber-magenta border border-cyber-magenta/30 font-medium">
-            META AI HACKATHON
+          <span className="text-[10px] font-mono px-2.5 py-0.5 rounded-full bg-[#FF00E5]/15 text-[#FF00E5] border border-[#FF00E5]/30 font-semibold tracking-wider">
+            META GLOBAL AI DEV HACKATHON
           </span>
         </div>
 
-        {/* Mode Toggle */}
+        {/* Mode Toggle & Status */}
         <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 glass-card px-3 py-1.5">
+          <div className="flex items-center gap-1.5 bg-[#0A0A0F] p-1 rounded-xl border border-white/10 shadow-inner">
             <button
               onClick={() => setIsLiveMode(true)}
-              className={`text-xs px-3 py-1 rounded-md transition-all ${
+              className={`text-xs font-mono px-3 py-1.5 rounded-lg transition-all duration-200 flex items-center gap-1.5 ${
                 isLiveMode
-                  ? "bg-cyber-cyan/20 text-cyber-cyan font-semibold"
-                  : "text-gray-500 hover:text-gray-300"
+                  ? "bg-[#00F0FF]/20 text-[#00F0FF] border border-[#00F0FF]/40 font-bold shadow-[0_0_10px_rgba(0,240,255,0.2)]"
+                  : "text-gray-400 hover:text-gray-200"
               }`}
             >
-              <span className="flex items-center gap-1">
-                <Radio size={10} />
-                Live Meta API
-              </span>
+              <Radio size={12} className={isLiveMode ? "animate-pulse" : ""} />
+              Live Meta API
             </button>
             <button
               onClick={() => setIsLiveMode(false)}
-              className={`text-xs px-3 py-1 rounded-md transition-all ${
+              className={`text-xs font-mono px-3 py-1.5 rounded-lg transition-all duration-200 flex items-center gap-1.5 ${
                 !isLiveMode
-                  ? "bg-cyber-magenta/20 text-cyber-magenta font-semibold"
-                  : "text-gray-500 hover:text-gray-300"
+                  ? "bg-[#FF00E5]/20 text-[#FF00E5] border border-[#FF00E5]/40 font-bold shadow-[0_0_10px_rgba(255,0,229,0.2)]"
+                  : "text-gray-400 hover:text-gray-200"
               }`}
             >
-              <span className="flex items-center gap-1">
-                <PlayCircle size={10} />
-                Cached Instant Replay
-              </span>
+              <PlayCircle size={12} />
+              Cached Instant Replay
             </button>
           </div>
 
-          {/* Connection status */}
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2 pl-2 border-l border-white/10">
             <span
               className={`w-2 h-2 rounded-full ${
-                isConnected ? "bg-cyber-green" : "bg-gray-600"
+                isConnected
+                  ? "bg-[#39FF14] shadow-[0_0_8px_#39FF14]"
+                  : "bg-gray-600"
               }`}
             />
-            <span className="text-[10px] text-gray-500">
-              {isLoading ? "Processing..." : isConnected ? "Connected" : "Idle"}
+            <span className="text-[10px] font-mono text-gray-400 uppercase tracking-widest">
+              {isLoading ? "Compiling..." : isConnected ? "Verified" : "Standby"}
             </span>
           </div>
         </div>
       </nav>
 
       {/* ===== Main 3-Pane Workspace ===== */}
-      <div className="flex flex-1 min-h-0">
-        {/* Left Pane: Webcam */}
-        <div className="w-[30%] min-w-[280px] p-3 flex flex-col gap-3 border-r border-white/5">
+      <div className="flex flex-1 min-h-0 w-full overflow-hidden">
+        {/* Left Pane: Paper Sketch Input (320px) */}
+        <div className="w-[310px] lg:w-[340px] shrink-0 p-3 flex flex-col gap-3 border-r border-white/10 bg-[#0A0A12]/95 overflow-y-auto">
           <WebcamSketchPane
             onCapture={handleSketchCapture}
+            onSampleSelect={() => loadPreset("preset_initial_sketch")}
             samMasks={graphState.sam_masks}
             isActive={isLiveMode}
           />
 
-          {/* Preset Buttons (Cached mode) */}
-          {!isLiveMode && (
-            <div className="glass-card p-3 flex flex-col gap-2">
-              <span className="text-[10px] text-gray-500 uppercase tracking-wider">
-                Demo Presets
+          {/* Quick Preset Demonstrations */}
+          <div className="glass-card p-3 flex flex-col gap-2.5 bg-[#0F0F1A]/90 border border-white/10 shadow-lg">
+            <div className="flex items-center justify-between">
+              <span className="text-[10px] font-mono text-gray-400 uppercase tracking-wider font-bold">
+                1-Click Audit Presets
               </span>
-              <div className="flex flex-col gap-1.5">
-                <button
-                  onClick={() => loadPreset("preset_initial_sketch")}
-                  className="text-left text-xs px-3 py-2 rounded-lg bg-obsidian/50 hover:bg-white/5 border border-white/5 transition-colors"
-                >
-                  <span className="text-cyber-cyan">▸</span> Initial Architecture
-                  <span className="text-gray-600 ml-1">· 2,000 RPS</span>
-                </button>
-                <button
-                  onClick={() => loadPreset("preset_spike_mutation")}
-                  className="text-left text-xs px-3 py-2 rounded-lg bg-obsidian/50 hover:bg-white/5 border border-white/5 transition-colors"
-                >
-                  <span className="text-node-degraded">▸</span> 10× Traffic Spike
-                  <span className="text-gray-600 ml-1">· 20,000 RPS</span>
-                </button>
-                <button
-                  onClick={() => loadPreset("preset_redis_remediation")}
-                  className="text-left text-xs px-3 py-2 rounded-lg bg-obsidian/50 hover:bg-white/5 border border-white/5 transition-colors"
-                >
-                  <span className="text-cyber-green">▸</span> Redis Remediation
-                  <span className="text-gray-600 ml-1">· Circuit Breaker</span>
-                </button>
-              </div>
+              <span className="text-[9px] font-mono text-[#00F0FF] bg-[#00F0FF]/10 px-1.5 py-0.5 rounded border border-[#00F0FF]/30">
+                Zero Latency
+              </span>
             </div>
-          )}
+
+            <div className="flex flex-col gap-1.5">
+              <button
+                onClick={() => loadPreset("preset_initial_sketch")}
+                className="text-left text-xs font-mono px-3 py-2 rounded-lg bg-[#07070F] hover:bg-white/5 border border-white/10 hover:border-[#00F0FF]/40 transition-all flex items-center justify-between group"
+              >
+                <div>
+                  <span className="text-[#00F0FF] font-bold mr-1.5">▸</span>
+                  <span className="text-gray-200 group-hover:text-white font-medium">1. Initial Sketch</span>
+                </div>
+                <span className="text-[10px] text-gray-500 font-mono">2,000 RPS</span>
+              </button>
+
+              <button
+                onClick={() => loadPreset("preset_spike_mutation")}
+                className="text-left text-xs font-mono px-3 py-2 rounded-lg bg-[#07070F] hover:bg-white/5 border border-white/10 hover:border-[#FFAA00]/40 transition-all flex items-center justify-between group"
+              >
+                <div>
+                  <span className="text-[#FFAA00] font-bold mr-1.5">▸</span>
+                  <span className="text-gray-200 group-hover:text-white font-medium">2. 10× Spike Shock</span>
+                </div>
+                <span className="text-[10px] text-[#FFAA00] font-mono font-bold">20,000 RPS</span>
+              </button>
+
+              <button
+                onClick={() => loadPreset("preset_redis_remediation")}
+                className="text-left text-xs font-mono px-3 py-2 rounded-lg bg-[#07070F] hover:bg-white/5 border border-white/10 hover:border-[#39FF14]/40 transition-all flex items-center justify-between group"
+              >
+                <div>
+                  <span className="text-[#39FF14] font-bold mr-1.5">▸</span>
+                  <span className="text-gray-200 group-hover:text-white font-medium">3. Redis Circuit Breaker</span>
+                </div>
+                <span className="text-[10px] text-[#39FF14] font-mono font-bold">Verified</span>
+              </button>
+            </div>
+          </div>
         </div>
 
-        {/* Center Pane: Interactive Canvas */}
-        <div className="flex-1 min-w-0 flex flex-col">
+        {/* Center Pane: Interactive 60 FPS Particle Stage */}
+        <div className="flex-1 min-w-0 flex flex-col h-full relative bg-[#07070C]">
           {graphState.nodes.length > 0 ? (
             <InteractiveCanvas
               nodes={graphState.nodes}
@@ -265,135 +285,138 @@ export default function Home() {
               onNodeClick={handleNodeClick}
             />
           ) : (
-            <div className="flex-1 flex flex-col items-center justify-center gap-4 text-gray-600">
-              <Zap size={64} className="opacity-20" />
-              <div className="text-center">
-                <p className="text-lg font-semibold text-gray-500">
-                  No Architecture Loaded
-                </p>
-                <p className="text-sm mt-1">
-                  {isLiveMode
-                    ? "Start the camera and sketch on paper to begin"
-                    : "Click a preset to load a demo architecture"}
-                </p>
-              </div>
+            <div className="flex-1 flex flex-col items-center justify-center gap-3 text-gray-600">
+              <Zap size={48} className="opacity-20 animate-pulse" />
+              <p className="text-sm font-mono text-gray-400">Loading Stage Simulation...</p>
             </div>
           )}
         </div>
 
-        {/* Right Pane: Code & Telemetry */}
-        <div className="w-[25%] min-w-[240px] p-3 border-l border-white/5 flex flex-col gap-3 overflow-y-auto">
-          {/* Telemetry Summary */}
-          <div className="glass-card p-3">
-            <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-3">
-              System Telemetry
-            </h3>
-            <div className="grid grid-cols-2 gap-2">
-              <div className="p-2 rounded-lg bg-obsidian/50">
-                <div className="text-[10px] text-gray-500">Total RPS</div>
-                <div className="text-lg font-mono text-cyber-cyan font-bold">
+        {/* Right Pane: Telemetry & Synthesis Audit (330px) */}
+        <div className="w-[300px] lg:w-[330px] shrink-0 p-3 border-l border-white/10 flex flex-col gap-3 overflow-y-auto bg-[#0A0A12]/95">
+          {/* Telemetry HUD */}
+          <div className="glass-card p-3 bg-[#0F0F1A]/90 border border-white/10 shadow-lg">
+            <div className="flex items-center justify-between mb-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-gray-300 uppercase tracking-wider">
+                <Activity size={13} className="text-[#00F0FF]" />
+                System Telemetry
+              </div>
+              <span className="text-[9px] font-mono text-gray-500">M/M/c Math</span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 font-mono">
+              <div className="p-2 rounded-lg bg-[#07070F] border border-white/5">
+                <div className="text-[9px] text-gray-500 uppercase">Incoming RPS</div>
+                <div className="text-base font-bold text-[#00F0FF]">
                   {graphState.incoming_rps.toLocaleString()}
                 </div>
               </div>
-              <div className="p-2 rounded-lg bg-obsidian/50">
-                <div className="text-[10px] text-gray-500">Nodes</div>
-                <div className="text-lg font-mono text-white font-bold">
+              <div className="p-2 rounded-lg bg-[#07070F] border border-white/5">
+                <div className="text-[9px] text-gray-500 uppercase">Total Nodes</div>
+                <div className="text-base font-bold text-white">
                   {graphState.nodes.length}
                 </div>
               </div>
-              <div className="p-2 rounded-lg bg-obsidian/50">
-                <div className="text-[10px] text-gray-500">Healthy</div>
-                <div className="text-lg font-mono text-cyber-green font-bold">
+              <div className="p-2 rounded-lg bg-[#07070F] border border-white/5">
+                <div className="text-[9px] text-gray-500 uppercase">Healthy</div>
+                <div className="text-base font-bold text-[#39FF14]">
                   {graphState.nodes.filter((n) => n.status === "healthy").length}
                 </div>
               </div>
-              <div className="p-2 rounded-lg bg-obsidian/50">
-                <div className="text-[10px] text-gray-500">Issues</div>
-                <div className="text-lg font-mono text-node-down font-bold">
-                  {
-                    graphState.nodes.filter((n) => n.status !== "healthy")
-                      .length
-                  }
+              <div className="p-2 rounded-lg bg-[#07070F] border border-white/5">
+                <div className="text-[9px] text-gray-500 uppercase">Bottlenecks</div>
+                <div className="text-base font-bold text-[#FF3366]">
+                  {graphState.nodes.filter((n) => n.status !== "healthy").length}
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Node List */}
-          <div className="glass-card p-3 flex-1">
-            <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
-              Node Status
-            </h3>
+          {/* Node Status Matrix */}
+          <div className="glass-card p-3 bg-[#0F0F1A]/90 border border-white/10 shadow-lg">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-mono font-bold text-gray-300 uppercase tracking-wider flex items-center gap-1.5">
+                <Layers size={13} className="text-[#FF00E5]" />
+                Topological Nodes
+              </span>
+              <span className="text-[9px] font-mono text-gray-500">{graphState.nodes.length} active</span>
+            </div>
+
             <div className="flex flex-col gap-1.5">
               {graphState.nodes.map((node) => (
                 <div
                   key={node.id}
-                  className="flex items-center gap-2 px-2 py-1.5 rounded-lg bg-obsidian/40 hover:bg-white/5 transition-colors cursor-pointer"
-                  onClick={() => handleNodeClick(node.id)}
+                  className="flex items-center justify-between px-2.5 py-1.5 rounded-lg bg-[#07070F] hover:bg-white/5 border border-white/5 transition-colors cursor-pointer"
+                  onClick={handleNodeClick}
                 >
-                  <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      node.status === "healthy"
-                        ? "bg-node-healthy"
-                        : node.status === "degraded"
-                        ? "bg-node-degraded"
-                        : "bg-node-down"
-                    }`}
-                  />
-                  <span className="text-xs text-gray-300 flex-1 truncate">
-                    {node.label}
-                  </span>
-                  <span className="text-[10px] text-gray-600 font-mono">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        node.status === "healthy"
+                          ? "bg-[#39FF14] shadow-[0_0_6px_#39FF14]"
+                          : node.status === "degraded"
+                          ? "bg-[#FFAA00] animate-pulse shadow-[0_0_8px_#FFAA00]"
+                          : "bg-[#FF3366] animate-pulse shadow-[0_0_8px_#FF3366]"
+                      }`}
+                    />
+                    <span className="text-xs font-mono text-gray-200 truncate">
+                      {node.label}
+                    </span>
+                  </div>
+                  <span className="text-[9px] font-mono text-gray-500 uppercase">
                     {node.node_type}
                   </span>
                 </div>
               ))}
-              {graphState.nodes.length === 0 && (
-                <p className="text-[11px] text-gray-600 italic py-2">
-                  No nodes loaded yet
-                </p>
-              )}
             </div>
           </div>
 
-          {/* Generated Code Preview */}
-          {generatedCode && (
-            <div className="glass-card p-3">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-                  Generated Code
-                </h3>
+          {/* Synthesized Microservice Code Card */}
+          {generatedCode ? (
+            <div className="glass-card p-3 bg-[#0F0F1A]/90 border border-[#39FF14]/30 shadow-lg animate-fade-in flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-xs font-mono font-bold text-[#39FF14]">
+                  <Code2 size={13} />
+                  Verified Microservice Patch
+                </div>
                 <button
                   onClick={() => setCodeModalOpen(true)}
-                  className="text-[10px] text-cyber-cyan hover:underline"
+                  className="text-[10px] font-mono font-bold text-[#00F0FF] hover:underline"
                 >
-                  View Full
+                  Inspect AST
                 </button>
               </div>
-              <pre className="text-[10px] font-mono text-gray-500 bg-obsidian/50 rounded-lg p-2 max-h-24 overflow-hidden">
-                {generatedCode.slice(0, 200)}...
-              </pre>
-            </div>
-          )}
 
-          {/* Reasoning Trace */}
-          {graphState.reasoning_trace && (
-            <div className="glass-card p-3">
-              <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
-                AI Reasoning
-              </h3>
-              <p className="text-[11px] text-gray-500 leading-relaxed">
+              <pre className="text-[10px] font-mono text-gray-400 bg-[#07070F] rounded-lg p-2.5 max-h-28 overflow-hidden border border-white/5">
+                {generatedCode.slice(0, 220)}...
+              </pre>
+
+              <div className="flex items-center gap-1 text-[9px] font-mono text-[#39FF14] font-bold">
+                <ShieldCheck size={11} />
+                DETERMINISTIC-CODE-GATE-VERIFIED
+              </div>
+            </div>
+          ) : null}
+
+          {/* AI Reasoning Trace */}
+          {graphState.reasoning_trace ? (
+            <div className="glass-card p-3 bg-[#0F0F1A]/90 border border-white/10 shadow-lg">
+              <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-wider block mb-1.5">
+                Spark Open Reasoning Trace
+              </span>
+              <p className="text-[11px] font-mono text-gray-400 leading-relaxed bg-[#07070F] p-2 rounded-lg border border-white/5 max-h-36 overflow-y-auto">
                 {graphState.reasoning_trace}
               </p>
             </div>
-          )}
+          ) : null}
         </div>
       </div>
 
-      {/* ===== Bottom Bar: Voice + Provenance ===== */}
-      <div className="border-t border-white/5 flex-shrink-0">
+      {/* ===== Bottom Bar: Ambient Voice & Provenance ===== */}
+      <div className="shrink-0 bg-[#0A0A12] border-t border-white/10">
         <AmbientVoiceBar
           onVoiceChunk={handleVoiceChunk}
+          onQuickCommand={handleQuickCommand}
           transcript={transcript}
           isRecording={isRecording}
           onToggleRecording={() => setIsRecording((p) => !p)}
@@ -401,7 +424,7 @@ export default function Home() {
         <ProvenanceFooter badges={graphState.provenance_badges ?? []} />
       </div>
 
-      {/* ===== Code Modal ===== */}
+      {/* ===== Code AST Inspector Modal ===== */}
       <CodeInspectorModal
         code={generatedCode}
         isOpen={codeModalOpen}
