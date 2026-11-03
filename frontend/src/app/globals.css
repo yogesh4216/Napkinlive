@@ -1,0 +1,113 @@
+@import "tailwindcss";
+
+/* ===== NapkinLive Dark Theme ===== */
+
+@theme {
+  --color-cyber-cyan: #00F0FF;
+  --color-cyber-magenta: #FF00E5;
+  --color-cyber-green: #39FF14;
+  --color-obsidian: #0A0A0F;
+  --color-glass: #1A1A2E;
+  --color-glass-light: #252540;
+  --color-node-healthy: #39FF14;
+  --color-node-degraded: #FFAA00;
+  --color-node-down: #FF3366;
+
+  --animate-pulse-glow: pulse-glow 2s ease-in-out infinite;
+  --animate-particle-flow: particle-flow 1.5s linear infinite;
+  --animate-waveform: waveform 0.4s ease-in-out infinite alternate;
+  --animate-fade-in: fade-in 0.3s ease-out;
+  --animate-slide-up: slide-up 0.4s ease-out;
+}
+
+@keyframes pulse-glow {
+  0%, 100% { box-shadow: 0 0 8px rgba(255, 51, 102, 0.3); }
+  50% { box-shadow: 0 0 24px rgba(255, 51, 102, 0.6), 0 0 48px rgba(255, 51, 102, 0.2); }
+}
+
+@keyframes particle-flow {
+  0% { transform: translateX(0); opacity: 1; }
+  80% { opacity: 1; }
+  100% { transform: translateX(100%); opacity: 0; }
+}
+
+@keyframes waveform {
+  0% { transform: scaleY(0.3); }
+  100% { transform: scaleY(1); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Base styles */
+body {
+  background: #0A0A0F;
+  color: #e4e4e7;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0A0A0F;
+}
+::-webkit-scrollbar-thumb {
+  background: #333;
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #555;
+}
+
+/* Glassmorphic card utility */
+.glass-card {
+  background: rgba(26, 26, 46, 0.8);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+}
+
+/* React Flow overrides */
+.react-flow__background {
+  background: #0A0A0F !important;
+}
+.react-flow__edge-path {
+  stroke: #00F0FF !important;
+  stroke-width: 2 !important;
+}
+.react-flow__edge.animated .react-flow__edge-path {
+  stroke-dasharray: 5;
+  animation: dashdraw 0.5s linear infinite;
+}
+@keyframes dashdraw {
+  to { stroke-dashoffset: -10; }
+}
+.react-flow__minimap {
+  background: #1A1A2E !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 8px !important;
+}
+.react-flow__controls {
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+}
+.react-flow__controls-button {
+  background: #1A1A2E !important;
+  color: #e4e4e7 !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+}
+.react-flow__controls-button:hover {
+  background: #252540 !important;
+}

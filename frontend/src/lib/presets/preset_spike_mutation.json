@@ -1,0 +1,75 @@
+{
+  "reasoning_trace": "Voice directive detected a 10x traffic spike scenario (Black Friday simulation). Incoming RPS surges from 2 000 → 20 000. The API Gateway can absorb the load (capacity 10 000 → will queue). Auth Service approaches its 5 000 RPS ceiling and latency rises to ~38 ms. User DB is the critical bottleneck: at 3 000 RPS capacity it cannot serve 14 000 effective read requests, triggering connection-pool exhaustion and p99 latency spikes above 200 ms — status set to 'degraded'. Redis Cache remains healthy at 50 000 RPS headroom. ML Model throttles gracefully via its own queue but is not the focus. Focus node: db-user.",
+  "incoming_rps": 20000,
+  "focus_node_id": "db-user",
+  "nodes": [
+    {
+      "id": "gw-1",
+      "label": "API Gateway",
+      "node_type": "gateway",
+      "x": 0.14,
+      "y": 0.15,
+      "capacity_rps": 10000,
+      "base_latency_ms": 8.5,
+      "status": "healthy",
+      "icon_url": null
+    },
+    {
+      "id": "svc-auth",
+      "label": "Auth Service",
+      "node_type": "service",
+      "x": 0.37,
+      "y": 0.31,
+      "capacity_rps": 5000,
+      "base_latency_ms": 38.0,
+      "status": "healthy",
+      "icon_url": null
+    },
+    {
+      "id": "db-user",
+      "label": "User DB",
+      "node_type": "database",
+      "x": 0.62,
+      "y": 0.33,
+      "capacity_rps": 3000,
+      "base_latency_ms": 210.0,
+      "status": "degraded",
+      "icon_url": null
+    },
+    {
+      "id": "cache-redis",
+      "label": "Redis Cache",
+      "node_type": "cache",
+      "x": 0.82,
+      "y": 0.31,
+      "capacity_rps": 50000,
+      "base_latency_ms": 2.1,
+      "status": "healthy",
+      "icon_url": null
+    },
+    {
+      "id": "ml-rec",
+      "label": "ML Model",
+      "node_type": "ml_model",
+      "x": 0.62,
+      "y": 0.66,
+      "capacity_rps": 1000,
+      "base_latency_ms": 65.0,
+      "status": "healthy",
+      "icon_url": null
+    }
+  ],
+  "edges": [
+    { "id": "e1", "source": "gw-1", "target": "svc-auth", "traffic_split": 1.0 },
+    { "id": "e2", "source": "svc-auth", "target": "db-user", "traffic_split": 0.7 },
+    { "id": "e3", "source": "svc-auth", "target": "cache-redis", "traffic_split": 0.3 },
+    { "id": "e4", "source": "svc-auth", "target": "ml-rec", "traffic_split": 0.2 }
+  ],
+  "generated_code": null,
+  "verification_passed": true,
+  "provenance_badges": [
+    "MUSE-VOICE-TRANSCRIBE-1.0",
+    "MUSE-SPARK-OPEN-1026-DIRECTOR",
+    "SPIKE-SIMULATED"
+  ]
+}

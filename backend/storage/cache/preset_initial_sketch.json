@@ -1,0 +1,75 @@
+{
+  "reasoning_trace": "SAM 3.1 detected 5 distinct shapes in the napkin sketch: a gateway box at top-centre, an auth service box mid-left, a cylinder representing the user database mid-right, a small rounded box for Redis cache far-right, and a box at bottom-centre for the ML recommendation model. Arrows indicate request flow from gateway → auth → DB/cache and auth → ML model. Compiling into a 3-tier web architecture graph at an estimated 2000 RPS baseline.",
+  "incoming_rps": 2000,
+  "focus_node_id": null,
+  "nodes": [
+    {
+      "id": "gw-1",
+      "label": "API Gateway",
+      "node_type": "gateway",
+      "x": 0.14,
+      "y": 0.15,
+      "capacity_rps": 10000,
+      "base_latency_ms": 3.0,
+      "status": "healthy",
+      "icon_url": null
+    },
+    {
+      "id": "svc-auth",
+      "label": "Auth Service",
+      "node_type": "service",
+      "x": 0.37,
+      "y": 0.31,
+      "capacity_rps": 5000,
+      "base_latency_ms": 12.0,
+      "status": "healthy",
+      "icon_url": null
+    },
+    {
+      "id": "db-user",
+      "label": "User DB",
+      "node_type": "database",
+      "x": 0.62,
+      "y": 0.33,
+      "capacity_rps": 3000,
+      "base_latency_ms": 25.0,
+      "status": "healthy",
+      "icon_url": null
+    },
+    {
+      "id": "cache-redis",
+      "label": "Redis Cache",
+      "node_type": "cache",
+      "x": 0.82,
+      "y": 0.31,
+      "capacity_rps": 50000,
+      "base_latency_ms": 1.5,
+      "status": "healthy",
+      "icon_url": null
+    },
+    {
+      "id": "ml-rec",
+      "label": "ML Model",
+      "node_type": "ml_model",
+      "x": 0.62,
+      "y": 0.66,
+      "capacity_rps": 1000,
+      "base_latency_ms": 45.0,
+      "status": "healthy",
+      "icon_url": null
+    }
+  ],
+  "edges": [
+    { "id": "e1", "source": "gw-1", "target": "svc-auth", "traffic_split": 1.0 },
+    { "id": "e2", "source": "svc-auth", "target": "db-user", "traffic_split": 0.7 },
+    { "id": "e3", "source": "svc-auth", "target": "cache-redis", "traffic_split": 0.3 },
+    { "id": "e4", "source": "svc-auth", "target": "ml-rec", "traffic_split": 0.2 }
+  ],
+  "generated_code": null,
+  "verification_passed": true,
+  "provenance_badges": [
+    "SAM-3.1-SEGMENTED",
+    "MUSE-SPARK-OPEN-1026-COMPILED",
+    "MUSE-IMAGE-1.0-STYLIZED"
+  ]
+}
