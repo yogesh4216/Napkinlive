@@ -2,9 +2,12 @@
 
 import base64
 import json
+import logging
 import httpx
 
 from core.config import META_API_KEY, META_BASE_URL, SAM_MODEL
+
+logger = logging.getLogger("napkinlive")
 
 
 # ── Mock fallback data ────────────────────────────────────────────────────────
@@ -97,6 +100,6 @@ async def segment_sketch(image_bytes: bytes) -> dict:
             )
             resp.raise_for_status()
             return resp.json()
-    except Exception:
-        # Fallback to mock on any API error
+    except Exception as exc:
+        logger.warning("SAM 3.1 API call failed: %s; falling back to mock segmentation", exc)
         return _MOCK_SEGMENTATION

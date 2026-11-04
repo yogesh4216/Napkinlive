@@ -1,9 +1,12 @@
 """Muse Spark Open director service – graph compilation & mutation for NapkinLive."""
 
 import json
+import logging
 import httpx
 
 from core.config import BASETEN_API_KEY, BASETEN_BASE_URL, SPARK_OPEN_MODEL
+
+logger = logging.getLogger("napkinlive")
 
 
 # ── System prompts ────────────────────────────────────────────────────────────
@@ -125,7 +128,8 @@ async def compile_graph_from_sketch(sam_masks: dict, image_b64: str) -> dict:
 
     try:
         return await _call_spark_open(_COMPILE_SYSTEM_PROMPT, user_msg)
-    except Exception:
+    except Exception as exc:
+        logger.warning("Spark Open API call failed: %s; falling back to mock graph", exc)
         return _MOCK_COMPILED_GRAPH
 
 
