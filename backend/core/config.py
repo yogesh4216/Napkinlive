@@ -4,17 +4,14 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-# Load .env from backend/ or project root
+# Load .env from project root, then backend/.env with override
 _backend_dir = Path(__file__).resolve().parent.parent
 _root_dir = _backend_dir.parent
 
-if (_backend_dir / ".env").exists():
-    load_dotenv(_backend_dir / ".env")
 if (_root_dir / ".env").exists():
-    load_dotenv(_root_dir / ".env")
-# Fallback to backend/.env if neither exists yet
-if not (_backend_dir / ".env").exists() and not (_root_dir / ".env").exists():
-    load_dotenv(_backend_dir / ".env")
+    load_dotenv(_root_dir / ".env", override=True)
+if (_backend_dir / ".env").exists():
+    load_dotenv(_backend_dir / ".env", override=True)
 
 # ── API Keys ──────────────────────────────────────────────────────────────────
 META_API_KEY: str = os.getenv("META_API_KEY", "")
