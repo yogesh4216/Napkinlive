@@ -156,12 +156,42 @@ export default function Home() {
         }
       } catch (err) {
         console.error("Voice director failed, applying intelligent fallback:", err);
-        if ((graphState.incoming_rps || 2000) >= 10000) {
-          loadPreset("preset_initial_sketch");
-          setTranscript("Voice directive: 'Reduce the traffic' → Scaled back to 2,000 RPS baseline.");
+        const isPresetDemo =
+          graphState.nodes.length === 5 &&
+          graphState.nodes.every((n) =>
+            ["API Gateway", "Auth Service", "User DB", "Redis Cache", "ML Model"].includes(n.label)
+          );
+
+        if (!isPresetDemo && graphState.nodes.length > 0) {
+          if ((graphState.incoming_rps || 2000) >= 10000) {
+            setGraphState((prev) => ({
+              ...prev,
+              incoming_rps: 2000,
+              nodes: prev.nodes.map((n) => ({ ...n, status: "healthy" })),
+              reasoning_trace: "Voice directive applied: Traffic scaled down to 2,000 RPS baseline.",
+            }));
+            setTranscript("Voice directive: 'Reduce the traffic' → Scaled back to 2,000 RPS baseline.");
+          } else {
+            setGraphState((prev) => ({
+              ...prev,
+              incoming_rps: 20000,
+              nodes: prev.nodes.map((n) =>
+                n.node_type === "database" || n.node_type === "ml_model"
+                  ? { ...n, status: "degraded" }
+                  : { ...n, status: "healthy" }
+              ),
+              reasoning_trace: "Voice directive applied: 10× traffic spike injected (20,000 RPS).",
+            }));
+            setTranscript("Voice directive: '10x traffic spike' → Surged to 20,000 RPS.");
+          }
         } else {
-          loadPreset("preset_spike_mutation");
-          setTranscript("Voice directive: '10x traffic spike' → Surged to 20,000 RPS.");
+          if ((graphState.incoming_rps || 2000) >= 10000) {
+            loadPreset("preset_initial_sketch");
+            setTranscript("Voice directive: 'Reduce the traffic' → Scaled back to 2,000 RPS baseline.");
+          } else {
+            loadPreset("preset_spike_mutation");
+            setTranscript("Voice directive: '10x traffic spike' → Surged to 20,000 RPS.");
+          }
         }
       }
     },
@@ -170,36 +200,35 @@ export default function Home() {
 
   const handleQuickCommand = useCallback(
     (cmd: string) => {
-      if (cmd === "spike") {
-        if (graphState.nodes && graphState.nodes.length > 0 && graphState.nodes.length !== 5) {
+      const isPresetDemo =
+        graphState.nodes.length === 5 &&
+        graphState.nodes.every((n) =>
+          ["API Gateway", "Auth Service", "User DB", "Redis Cache", "ML Model"].includes(n.label)
+        );
+
+      if (!isPresetDemo && graphState.nodes.length > 0) {
+        if (cmd === "spike") {
           setGraphState((prev) => ({
             ...prev,
             incoming_rps: 20000,
             nodes: prev.nodes.map((n) =>
-              n.node_type === "database" ? { ...n, status: "degraded" } : { ...n, status: "healthy" }
+              n.node_type === "database" || n.node_type === "ml_model"
+                ? { ...n, status: "degraded" }
+                : { ...n, status: "healthy" }
             ),
             reasoning_trace:
-              "10× traffic spike injected: Incoming RPS surges from 2,000 → 20,000. Database queue saturated.",
+              "10× traffic spike injected: Incoming RPS surges from 2,000 → 20,000. Downstream queue saturated.",
           }));
           setTranscript("Voice directive: '10x traffic spike' → Surged to 20,000 RPS");
-        } else {
-          loadPreset("preset_spike_mutation");
-        }
-      } else if (cmd === "reduce" || cmd === "reset" || cmd === "baseline") {
-        if (graphState.nodes && graphState.nodes.length > 0 && graphState.nodes.length !== 5) {
+        } else if (cmd === "reduce" || cmd === "reset" || cmd === "baseline") {
           setGraphState((prev) => ({
             ...prev,
             incoming_rps: 2000,
             nodes: prev.nodes.map((n) => ({ ...n, status: "healthy" })),
             reasoning_trace: "Traffic scaled down to baseline 2,000 RPS. Saturated queues cleared.",
           }));
-          setTranscript("Voice directive: 'Reduce traffic' → Load scaled down to baseline 2,000 RPS. Saturated queues cleared.");
-        } else {
-          loadPreset("preset_initial_sketch");
-          setTranscript("Voice directive: 'Reduce traffic' → Load scaled down to baseline 2,000 RPS. Saturated queues cleared.");
-        }
-      } else if (cmd === "remediate") {
-        if (graphState.nodes && graphState.nodes.length > 0 && graphState.nodes.length !== 5) {
+          setTranscript("Voice directive: 'Reduce traffic' → Load scaled down to baseline 2,000 RPS.");
+        } else if (cmd === "remediate") {
           setGraphState((prev) => ({
             ...prev,
             nodes: prev.nodes.map((n) => ({ ...n, status: "healthy" })),
@@ -210,11 +239,17 @@ export default function Home() {
                 ? { ...e, traffic_split: 0.15 }
                 : e
             ),
-            reasoning_trace: "Redis Circuit Breaker active: 85% cache hit rate achieved. Database offloaded.",
+            reasoning_trace: "Redis Circuit Breaker active: 85% cache hit rate achieved. Storage offloaded.",
             verification_passed: true,
           }));
           setTranscript("Voice directive: 'Add Redis Circuit Breaker' → 85% cache hit rate verified.");
-        } else {
+        }
+      } else {
+        if (cmd === "spike") {
+          loadPreset("preset_spike_mutation");
+        } else if (cmd === "reduce" || cmd === "reset" || cmd === "baseline") {
+          loadPreset("preset_initial_sketch");
+        } else if (cmd === "remediate") {
           loadPreset("preset_redis_remediation");
         }
       }

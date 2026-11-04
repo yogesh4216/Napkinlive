@@ -162,26 +162,34 @@ async def voice_director(
     """
     t_low = (client_transcript or "").lower()
 
-    # If user has a custom grounded sketch (e.g. 4 nodes from paper), preserve and mutate it directly
+    # If user has a custom grounded sketch, preserve and mutate it directly
     try:
         curr_graph = json.loads(current_state) if current_state else {}
     except Exception:
         curr_graph = {}
 
     curr_nodes = curr_graph.get("nodes", [])
-    if curr_nodes and len(curr_nodes) != 5:
+    is_preset_demo = (
+        len(curr_nodes) == 5
+        and set(n.get("label") for n in curr_nodes) == {
+            "API Gateway", "Auth Service", "User DB", "Redis Cache", "ML Model"
+        }
+    )
+
+    if curr_nodes and not is_preset_demo:
+        # Custom diagram uploaded by user -> PRESERVE ALL USER NODES AND EDGES
         if mock_step == "spike" or any(w in t_low for w in ["spike", "surge", "20000", "black friday"]):
             curr_graph["incoming_rps"] = 20000
             for n in curr_nodes:
-                if n.get("node_type") == "database":
+                if n.get("node_type") in ("database", "ml_model"):
                     n["status"] = "degraded"
                 else:
                     n["status"] = "healthy"
-            curr_graph["reasoning_trace"] = "Voice directive detected 10x traffic spike (20,000 RPS). Database capacity exceeded; status degraded."
+            curr_graph["reasoning_trace"] = "Voice directive detected 10x traffic spike (20,000 RPS). Downstream capacity saturated; status degraded."
             curr_graph["transcript"] = client_transcript or "10x traffic spike on Black Friday"
             return curr_graph
 
-        if mock_step == "reduce" or any(w in t_low for w in ["reduce", "decrease", "lower", "down", "normal", "2000", "calm", "baseline"]):
+        if mock_step == "reduce" or any(w in t_low for w in ["reduce", "decrease", "lower", "down", "normal", "2000", "calm", "baseline", "recover"]):
             curr_graph["incoming_rps"] = 2000
             for n in curr_nodes:
                 n["status"] = "healthy"
@@ -197,10 +205,27 @@ async def voice_director(
                     e["traffic_split"] = 0.85
                 elif "db" in e.get("target", ""):
                     e["traffic_split"] = 0.15
-            curr_graph["reasoning_trace"] = "Redis Circuit Breaker active: 85% cache hit rate offloads User DB. All nodes healthy."
+            curr_graph["reasoning_trace"] = "Redis Circuit Breaker active: 85% cache hit rate offloads storage. All nodes healthy."
             curr_graph["transcript"] = client_transcript or "Add a Redis Circuit Breaker"
             curr_graph["verification_passed"] = True
             return curr_graph
+
+        # Default voice toggle on custom diagram
+        if (curr_graph.get("incoming_rps") or 2000) >= 10000:
+            curr_graph["incoming_rps"] = 2000
+            for n in curr_nodes:
+                n["status"] = "healthy"
+            curr_graph["reasoning_trace"] = f"Voice directive '{client_transcript or 'Reduce load'}' applied: Scaled to 2,000 RPS baseline."
+        else:
+            curr_graph["incoming_rps"] = 20000
+            for n in curr_nodes:
+                if n.get("node_type") in ("database", "ml_model"):
+                    n["status"] = "degraded"
+                else:
+                    n["status"] = "healthy"
+            curr_graph["reasoning_trace"] = f"Voice directive '{client_transcript or 'Traffic spike'}' applied: Injected 20,000 RPS load."
+        curr_graph["transcript"] = client_transcript or "Voice directive processed"
+        return curr_graph
 
     # ── Mock shortcuts ────────────────────────────────────────────────────
     if mock_step == "spike":
