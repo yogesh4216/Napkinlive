@@ -36,6 +36,15 @@ build/
 *.log
 npm-debug.log*
 
+# Storage uploads (keep sample_paper_sketch)
+backend/storage/upload_*
+backend/storage/crop_*
+backend/storage/last_*
+backend/storage/test_*
+backend/storage/extracted_*
+backend/storage/user_uploaded_*
+backend/storage/latest_upload.png
+
 # Testing
 .coverage
 htmlcov/
