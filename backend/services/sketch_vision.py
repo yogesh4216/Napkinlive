@@ -20,16 +20,16 @@ _STORAGE_DIR.mkdir(exist_ok=True)
 
 
 def clean_label(text: str) -> str:
-    """Extract clean title case label from OCR text, preserving standard acronyms."""
+    """Extract clean title case label from OCR text, preserving standard acronyms and multi-line labels."""
     lines = [l.strip() for l in text.split("\n") if l.strip()]
     if not lines:
         return ""
-    first = lines[0]
+    combined = " ".join(lines)
     # Remove parentheses notes if any
-    first = re.sub(r"\(.*?\)", "", first).strip()
+    combined = re.sub(r"\(.*?\)", "", combined).strip()
     # Remove noise punctuation
-    first = re.sub(r"[^a-zA-Z0-9\s_-]", "", first).strip()
-    words = first.split()[:4]
+    combined = re.sub(r"[^a-zA-Z0-9\s_-]", "", combined).strip()
+    words = combined.split()[:5]
 
     res_words = []
     for w in words:
@@ -60,7 +60,7 @@ def classify_node_type(label: str) -> str:
 
 
 def generate_topology_edges(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Automatically connect directed edges from upstream to downstream nodes, supporting rings and DAGs."""
+    """Automatically connect directed edges, supporting Rings, Vertical Pipelines, and Horizontal DAGs."""
     edges = []
     if len(nodes) < 2:
         return edges
@@ -68,13 +68,17 @@ def generate_topology_edges(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]
     cx = sum(n["x"] for n in nodes) / len(nodes)
     cy = sum(n["y"] for n in nodes) / len(nodes)
 
-    # Check if nodes form a ring / cycle around centroid
+    # 1. Check if nodes form a ring / cycle around centroid
     dists = [math.hypot(n["x"] - cx, n["y"] - cy) for n in nodes]
     min_dist = min(dists) if dists else 0
     angles = [(math.atan2(n["y"] - cy, n["x"] - cx) + math.pi / 2) % (2 * math.pi) for n in nodes]
     angle_spread = max(angles) - min(angles) if angles else 0
 
     is_ring = len(nodes) >= 5 and min_dist > 0.12 and angle_spread > 4.5
+
+    x_span = max(n["x"] for n in nodes) - min(n["x"] for n in nodes)
+    y_span = max(n["y"] for n in nodes) - min(n["y"] for n in nodes)
+    is_vertical = (y_span > 1.3 * x_span or (x_span < 0.25 and len(nodes) >= 3)) and not is_ring
 
     if is_ring:
         sorted_ring = sorted(
@@ -90,8 +94,40 @@ def generate_topology_edges(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]
                 "target": tgt["id"],
                 "traffic_split": 1.0,
             })
+    elif is_vertical:
+        # Sequential Vertical Flowchart / Pipeline
+        sorted_nodes = sorted(nodes, key=lambda n: n["y"])
+
+        # Format layout into responsive 3-tier / 3-column pipeline so wide HUD canvas is used
+        if len(sorted_nodes) >= 5:
+            n_total = len(sorted_nodes)
+            c1_count = max(1, n_total // 3)
+            c2_count = max(1, (n_total - c1_count) // 2)
+            c3_count = n_total - c1_count - c2_count
+
+            idx = 0
+            for i in range(c1_count):
+                sorted_nodes[idx]["x"] = 0.08
+                sorted_nodes[idx]["y"] = round(0.18 + (i * 0.45 / max(1, c1_count - 1)), 2) if c1_count > 1 else 0.35
+                idx += 1
+            for i in range(c2_count):
+                sorted_nodes[idx]["x"] = 0.42
+                sorted_nodes[idx]["y"] = round(0.12 + (i * 0.55 / max(1, c2_count - 1)), 2) if c2_count > 1 else 0.35
+                idx += 1
+            for i in range(c3_count):
+                sorted_nodes[idx]["x"] = 0.76
+                sorted_nodes[idx]["y"] = round(0.18 + (i * 0.45 / max(1, c3_count - 1)), 2) if c3_count > 1 else 0.35
+                idx += 1
+
+        for j in range(len(sorted_nodes) - 1):
+            edges.append({
+                "id": f"e_{sorted_nodes[j]['id']}_{sorted_nodes[j+1]['id']}",
+                "source": sorted_nodes[j]["id"],
+                "target": sorted_nodes[j+1]["id"],
+                "traffic_split": 1.0,
+            })
     else:
-        # Sort nodes by X coordinate (left to right), then Y
+        # Standard Horizontal DAG (left to right)
         sorted_nodes = sorted(nodes, key=lambda n: (n["x"], n["y"]))
         for i, src in enumerate(sorted_nodes):
             forward_nodes = [dst for dst in sorted_nodes if dst["x"] > src["x"] + 0.08]
@@ -126,8 +162,15 @@ def parse_sketch_image(image_bytes: bytes) -> Dict[str, Any]:
     if img is None:
         raise ValueError("Could not decode sketch image")
 
+    h_orig, w_orig = img.shape[:2]
+    # Automatic super-resolution upscaling for low-res uploads (e.g. 200x300 thumbnails)
+    scale = 1.0
+    if max(w_orig, h_orig) < 1000:
+        scale = max(1.0, 1200.0 / max(w_orig, h_orig))
+        img = cv2.resize(img, (0, 0), fx=scale, fy=scale, interpolation=cv2.INTER_CUBIC)
+
     h_img, w_img = img.shape[:2]
-    logger.info("parse_sketch_image: image size %dx%d", w_img, h_img)
+    logger.info("parse_sketch_image: image size %dx%d (upscaled from %dx%d)", w_img, h_img, w_orig, h_orig)
 
     pid = os.getpid()
     t_stamp = time.time_ns()
@@ -146,7 +189,7 @@ def parse_sketch_image(image_bytes: bytes) -> Dict[str, Any]:
     for c in c1:
         x, y, bw, bh = cv2.boundingRect(c)
         area = bw * bh
-        if (w_img * h_img) * 0.008 < area < (w_img * h_img) * 0.40 and bw > 35 and bh > 22:
+        if (w_img * h_img) * 0.005 < area < (w_img * h_img) * 0.40 and bw > 40 and bh > 22:
             aspect = float(bw) / max(bh, 1)
             if 0.4 < aspect < 6.0:
                 b1.append((x, y, bw, bh, area))
@@ -159,20 +202,42 @@ def parse_sketch_image(image_bytes: bytes) -> Dict[str, Any]:
         thresh = cv2.adaptiveThreshold(
             blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 25, 10
         )
-        c2, _ = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
+        kernel_th = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
+        opened_th = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, kernel_th)
+        c2, _ = cv2.findContours(opened_th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
         b2 = []
         for c in c2:
             x, y, bw, bh = cv2.boundingRect(c)
             area = bw * bh
-            if (w_img * h_img) * 0.008 < area < (w_img * h_img) * 0.40 and bw > 35 and bh > 22:
+            if (w_img * h_img) * 0.004 < area < (w_img * h_img) * 0.40 and bw > 35 and bh > 20:
                 aspect = float(bw) / max(bh, 1)
-                if 0.4 < aspect < 6.0:
+                if 0.4 < aspect < 8.0:
                     b2.append((x, y, bw, bh, area))
         raw_boxes = b2
 
+    # Merge horizontal text fragments belonging to the same word/box
+    raw_boxes.sort(key=lambda b: (b[1], b[0]))
+    merged_boxes = []
+    for b in raw_boxes:
+        merged = False
+        for i, mb in enumerate(merged_boxes):
+            y_overlap = max(0, min(b[1] + b[3], mb[1] + mb[3]) - max(b[1], mb[1]))
+            min_h = min(b[3], mb[3])
+            gap = abs(b[0] - (mb[0] + mb[2]))
+            if y_overlap > 0.6 * min_h and gap < max(20, int(w_img * 0.03)) and (b[2] < w_img * 0.20 or mb[2] < w_img * 0.20):
+                nx = min(b[0], mb[0])
+                ny = min(b[1], mb[1])
+                nw = max(b[0] + b[2], mb[0] + mb[2]) - nx
+                nh = max(b[1] + b[3], mb[1] + mb[3]) - ny
+                merged_boxes[i] = (nx, ny, nw, nh, nw * nh)
+                merged = True
+                break
+        if not merged:
+            merged_boxes.append(b)
+
     # Deduplicate candidate boxes
     filtered_boxes = []
-    for b in sorted(raw_boxes, key=lambda x: x[4], reverse=True):
+    for b in sorted(merged_boxes, key=lambda x: x[4], reverse=True):
         overlap = False
         for fb in filtered_boxes:
             ix1 = max(b[0], fb[0])

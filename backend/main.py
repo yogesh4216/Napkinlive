@@ -103,6 +103,10 @@ async def ground_sketch(
     """
     image_bytes = await image.read()
     logger.info("ground-sketch: received sketch image (%d bytes), mock=%s", len(image_bytes), mock)
+    try:
+        (_STORAGE_DIR / "last_uploaded_sketch.png").write_bytes(image_bytes)
+    except Exception:
+        pass
 
     # 1. Parse uploaded image using computer vision & OCR grounding
     try:
