@@ -36,8 +36,10 @@ from services.sketch_vision import parse_sketch_image
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("napkinlive")
 
-# ── Preset cache directory ────────────────────────────────────────────────────
-CACHE_DIR = pathlib.Path(__file__).parent / "storage" / "cache"
+# ── Storage & Cache directory ─────────────────────────────────────────────────
+STORAGE_DIR = pathlib.Path(__file__).parent / "storage"
+STORAGE_DIR.mkdir(exist_ok=True)
+CACHE_DIR = STORAGE_DIR / "cache"
 
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 app = FastAPI(
@@ -104,9 +106,9 @@ async def ground_sketch(
     image_bytes = await image.read()
     logger.info("ground-sketch: received sketch image (%d bytes), mock=%s", len(image_bytes), mock)
     try:
-        (_STORAGE_DIR / "last_uploaded_sketch.png").write_bytes(image_bytes)
-    except Exception:
-        pass
+        (STORAGE_DIR / "last_uploaded_sketch.png").write_bytes(image_bytes)
+    except Exception as e:
+        logger.warning("Could not save last_uploaded_sketch: %s", e)
 
     # 1. Parse uploaded image using computer vision & OCR grounding
     try:

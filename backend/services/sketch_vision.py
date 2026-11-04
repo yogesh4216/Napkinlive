@@ -59,6 +59,44 @@ def classify_node_type(label: str) -> str:
     return "service"
 
 
+def extract_tsv_boxes(img_path: Path, w_img: int, h_img: int) -> List[Tuple[int, int, int, int, int]]:
+    """Extract candidate boxes from OCR layout analysis when contour detection finds no clear outlines."""
+    boxes = []
+    try:
+        cmd = ["/opt/homebrew/bin/tesseract", str(img_path), "stdout", "--psm", "6", "tsv"]
+        res = subprocess.run(cmd, capture_output=True, timeout=5.0)
+        lines = res.stdout.decode("utf-8", errors="replace").splitlines()
+        reader = csv.DictReader(lines, delimiter="\t")
+        line_groups = {}
+        for row in reader:
+            text = row.get("text", "").strip()
+            conf = float(row.get("conf", -1))
+            if conf > 18 and len(text) > 1 and not re.match(r"^[^a-zA-Z0-9]+$", text):
+                k = (int(row["block_num"]), int(row["par_num"]), int(row["line_num"]))
+                l, t, w, h = int(row["left"]), int(row["top"]), int(row["width"]), int(row["height"])
+                if k not in line_groups:
+                    line_groups[k] = {"x1": l, "y1": t, "x2": l + w, "y2": t + h}
+                g = line_groups[k]
+                g["x1"] = min(g["x1"], l)
+                g["y1"] = min(g["y1"], t)
+                g["x2"] = max(g["x2"], l + w)
+                g["y2"] = max(g["y2"], t + h)
+
+        for k, v in line_groups.items():
+            bw = v["x2"] - v["x1"]
+            bh = v["y2"] - v["y1"]
+            pad_x = max(10, int(bw * 0.15))
+            pad_y = max(8, int(bh * 0.25))
+            x = max(0, v["x1"] - pad_x)
+            y = max(0, v["y1"] - pad_y)
+            w = min(w_img - x, bw + 2 * pad_x)
+            h = min(h_img - y, bh + 2 * pad_y)
+            boxes.append((x, y, w, h, w * h))
+    except Exception as e:
+        logger.warning("TSV box extraction error: %s", e)
+    return boxes
+
+
 def generate_topology_edges(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Automatically connect directed edges, supporting Rings, Vertical Pipelines, and Horizontal DAGs."""
     edges = []
@@ -70,15 +108,42 @@ def generate_topology_edges(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]
 
     # 1. Check if nodes form a ring / cycle around centroid
     dists = [math.hypot(n["x"] - cx, n["y"] - cy) for n in nodes]
-    min_dist = min(dists) if dists else 0
-    angles = [(math.atan2(n["y"] - cy, n["x"] - cx) + math.pi / 2) % (2 * math.pi) for n in nodes]
-    angle_spread = max(angles) - min(angles) if angles else 0
+    r_mean = sum(dists) / len(dists) if dists else 0
+    r_std = (sum((d - r_mean) ** 2 for d in dists) / len(dists)) ** 0.5 if dists else 0
+    r_cov = r_std / max(r_mean, 1e-5)
 
-    is_ring = len(nodes) >= 5 and min_dist > 0.12 and angle_spread > 4.5
+    angles = [(math.atan2(n["y"] - cy, n["x"] - cx) + math.pi / 2) % (2 * math.pi) for n in nodes]
+    angles.sort()
+    gaps = [angles[(i + 1) % len(angles)] - angles[i] for i in range(len(angles) - 1)]
+    if angles:
+        gaps.append((angles[0] + 2 * math.pi) - angles[-1])
+    max_gap = max(gaps) if gaps else 0
+
+    # Distinct horizontal rows check (to prevent confusing 2-row pipelines with rings)
+    y_vals = [n["y"] for n in nodes]
+    rows = []
+    for y in sorted(y_vals):
+        if not any(abs(y - r) < 0.10 for r in rows):
+            rows.append(y)
+    is_2_row = len(rows) <= 2 and (max(n["x"] for n in nodes) - min(n["x"] for n in nodes) > 0.40)
+
+    is_ring = (
+        len(nodes) >= 5
+        and r_mean > 0.15
+        and r_cov < 0.35
+        and max_gap < 2.5
+        and not is_2_row
+    )
 
     x_span = max(n["x"] for n in nodes) - min(n["x"] for n in nodes)
     y_span = max(n["y"] for n in nodes) - min(n["y"] for n in nodes)
     is_vertical = (y_span > 1.3 * x_span or (x_span < 0.25 and len(nodes) >= 3)) and not is_ring
+
+    # Check for canonical microservices hierarchy (Gateway -> Service -> DB/Cache)
+    gateways = [n for n in nodes if n["node_type"] == "gateway"]
+    services = [n for n in nodes if n["node_type"] == "service"]
+    downstream = [n for n in nodes if n["node_type"] in ("database", "cache", "ml_model")]
+    has_microservice_hierarchy = bool(gateways and (services or downstream)) and not is_ring and not is_vertical
 
     if is_ring:
         sorted_ring = sorted(
@@ -126,6 +191,38 @@ def generate_topology_edges(nodes: List[Dict[str, Any]]) -> List[Dict[str, Any]]
                 "target": sorted_nodes[j+1]["id"],
                 "traffic_split": 1.0,
             })
+    elif has_microservice_hierarchy:
+        # 3-Tier Microservices Flow
+        if services:
+            for gw in gateways:
+                split = round(1.0 / len(services), 2)
+                for svc in services:
+                    edges.append({
+                        "id": f"e_{gw['id']}_{svc['id']}",
+                        "source": gw["id"],
+                        "target": svc["id"],
+                        "traffic_split": split,
+                    })
+            if downstream:
+                for svc in services:
+                    split = round(1.0 / len(downstream), 2)
+                    for dst in downstream:
+                        edges.append({
+                            "id": f"e_{svc['id']}_{dst['id']}",
+                            "source": svc["id"],
+                            "target": dst["id"],
+                            "traffic_split": split,
+                        })
+        else:
+            for gw in gateways:
+                split = round(1.0 / len(downstream), 2)
+                for dst in downstream:
+                    edges.append({
+                        "id": f"e_{gw['id']}_{dst['id']}",
+                        "source": gw["id"],
+                        "target": dst["id"],
+                        "traffic_split": split,
+                    })
     else:
         # Standard Horizontal DAG (left to right)
         sorted_nodes = sorted(nodes, key=lambda n: (n["x"], n["y"]))
@@ -197,23 +294,27 @@ def parse_sketch_image(image_bytes: bytes) -> Dict[str, Any]:
     if len(b1) >= 2:
         raw_boxes = b1
     else:
-        # 2. Adaptive thresholding for paper ink & stroke borders
+        # 2. Adaptive thresholding for paper ink & stroke borders (using RETR_TREE without destructive morphology)
         blurred = cv2.GaussianBlur(gray, (5, 5), 0)
         thresh = cv2.adaptiveThreshold(
             blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C, cv2.THRESH_BINARY_INV, 25, 10
         )
-        kernel_th = cv2.getStructuringElement(cv2.MORPH_RECT, (5, 5))
-        opened_th = cv2.morphologyEx(thresh, cv2.MORPH_OPEN, kernel_th)
-        c2, _ = cv2.findContours(opened_th, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        c2, _ = cv2.findContours(thresh, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE)
         b2 = []
         for c in c2:
             x, y, bw, bh = cv2.boundingRect(c)
             area = bw * bh
-            if (w_img * h_img) * 0.004 < area < (w_img * h_img) * 0.40 and bw > 35 and bh > 20:
+            if (w_img * h_img) * 0.001 < area < (w_img * h_img) * 0.45 and bw > 25 and bh > 15:
                 aspect = float(bw) / max(bh, 1)
-                if 0.4 < aspect < 8.0:
+                if 0.35 < aspect < 8.5:
                     b2.append((x, y, bw, bh, area))
         raw_boxes = b2
+
+    # 3. If contour detection found < 2 candidate boxes, extract blocks using Tesseract TSV layout analysis!
+    if len(raw_boxes) < 2:
+        tsv_boxes = extract_tsv_boxes(temp_path, w_img, h_img)
+        if len(tsv_boxes) >= 2:
+            raw_boxes = tsv_boxes
 
     # Merge horizontal text fragments belonging to the same word/box
     raw_boxes.sort(key=lambda b: (b[1], b[0]))
@@ -391,9 +492,9 @@ def parse_sketch_image(image_bytes: bytes) -> Dict[str, Any]:
                 "icon_url": None,
             })
 
-    # Cleanup temp upload file
+    # Persist latest upload for inspection
     try:
-        temp_path.unlink(missing_ok=True)
+        cv2.imwrite(str(_STORAGE_DIR / "latest_upload.png"), img)
     except Exception:
         pass
 
