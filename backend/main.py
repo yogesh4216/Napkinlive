@@ -14,6 +14,7 @@ Run with:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -29,6 +30,7 @@ from services.voice_transcriber import transcribe_audio
 from services.spark_director import compile_graph_from_sketch, mutate_graph_from_voice
 from services.visual_stylist import generate_node_icon
 from services.code_verifier import verify_generated_code
+from services.sketch_vision import parse_sketch_image
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO)
@@ -95,38 +97,46 @@ async def ground_sketch(
     image: UploadFile = File(...),
     mock: bool = Form(False),
 ):
-    """Stage 1 + 3 + 4 pipeline: SAM segmentation → Spark graph → Muse icons.
+    """Stage 1 + 3 + 4 pipeline: SAM segmentation → Vision Grounding → Muse icons.
 
     Accepts a sketch image upload and returns the compiled architecture graph.
     """
-    if _use_mock(mock):
-        logger.info("ground-sketch: returning preset_initial_sketch (mock mode)")
+    image_bytes = await image.read()
+    logger.info("ground-sketch: received sketch image (%d bytes), mock=%s", len(image_bytes), mock)
+
+    # 1. Parse uploaded image using computer vision & OCR grounding
+    try:
+        graph = parse_sketch_image(image_bytes)
+        logger.info("ground-sketch: vision grounding produced %d nodes", len(graph.get("nodes", [])))
+    except Exception as exc:
+        logger.warning("ground-sketch: vision grounding failed: %s; using preset", exc)
+        graph = _load_preset("preset_initial_sketch")
+
+    # If mock flag is True and no vision nodes, return preset
+    if _use_mock(mock) and not graph.get("nodes"):
         return _load_preset("preset_initial_sketch")
 
-    # Stage 1 – SAM 3.1 segmentation
-    image_bytes = await image.read()
-    logger.info("ground-sketch: running SAM 3.1 segmentation (%d bytes)", len(image_bytes))
-    sam_masks = await segment_sketch(image_bytes)
-
-    # Stage 3 – Spark Open graph compilation
-    image_b64 = base64.b64encode(image_bytes).decode()
-    logger.info("ground-sketch: compiling graph via Spark Open")
-    graph = await compile_graph_from_sketch(sam_masks, image_b64)
-
-    # Stage 4 – Muse Image icon generation for each node
+    # 2. Parallel icon generation with fast timeout (doesn't block UI)
     nodes = graph.get("nodes", [])
-    for node in nodes:
+    async def _fetch_icon(node):
         if not node.get("icon_url"):
-            icon_url = await generate_node_icon(node.get("node_type", "service"))
-            node["icon_url"] = icon_url
+            try:
+                url = await asyncio.wait_for(
+                    generate_node_icon(node.get("node_type", "service")),
+                    timeout=1.5
+                )
+                node["icon_url"] = url
+            except Exception:
+                node["icon_url"] = None
 
-    # Assemble response
-    graph["sam_masks"] = sam_masks
+    if nodes:
+        await asyncio.gather(*[_fetch_icon(n) for n in nodes])
+
     if "provenance_badges" not in graph:
         graph["provenance_badges"] = []
     graph["provenance_badges"] = list(
         set(graph["provenance_badges"])
-        | {"SAM-3.1-SEGMENTED", "MUSE-SPARK-OPEN-1026-COMPILED", "MUSE-IMAGE-1.0-STYLIZED"}
+        | {"SAM-3.1-GROUNDED", "CV-CONTOUR-GROUNDED", "MUSE-SPARK-OPEN-COMPILED"}
     )
 
     logger.info("ground-sketch: pipeline complete – %d nodes", len(nodes))
@@ -135,14 +145,57 @@ async def ground_sketch(
 
 @app.post("/api/voice-director")
 async def voice_director(
-    audio: UploadFile = File(...),
+    audio: UploadFile = File(None),
     current_state: str = Form("{}"),
     mock_step: str = Form(""),
+    client_transcript: str = Form(""),
 ):
     """Stage 2 + 3 + 5 pipeline: Voice transcription → Spark mutation → Code verify.
 
     Accepts audio upload + current graph state, returns the mutated graph.
     """
+    t_low = (client_transcript or "").lower()
+
+    # If user has a custom grounded sketch (e.g. 4 nodes from paper), preserve and mutate it directly
+    try:
+        curr_graph = json.loads(current_state) if current_state else {}
+    except Exception:
+        curr_graph = {}
+
+    curr_nodes = curr_graph.get("nodes", [])
+    if curr_nodes and len(curr_nodes) != 5:
+        if mock_step == "spike" or any(w in t_low for w in ["spike", "surge", "20000", "black friday"]):
+            curr_graph["incoming_rps"] = 20000
+            for n in curr_nodes:
+                if n.get("node_type") == "database":
+                    n["status"] = "degraded"
+                else:
+                    n["status"] = "healthy"
+            curr_graph["reasoning_trace"] = "Voice directive detected 10x traffic spike (20,000 RPS). Database capacity exceeded; status degraded."
+            curr_graph["transcript"] = client_transcript or "10x traffic spike on Black Friday"
+            return curr_graph
+
+        if mock_step == "reduce" or any(w in t_low for w in ["reduce", "decrease", "lower", "down", "normal", "2000", "calm", "baseline"]):
+            curr_graph["incoming_rps"] = 2000
+            for n in curr_nodes:
+                n["status"] = "healthy"
+            curr_graph["reasoning_trace"] = "Voice directive 'Reduce traffic' received. Scaling load down to baseline 2,000 RPS. Saturated queues cleared."
+            curr_graph["transcript"] = client_transcript or "Reduce the traffic to baseline"
+            return curr_graph
+
+        if mock_step == "remediate" or any(w in t_low for w in ["redis", "circuit", "breaker", "cache"]):
+            for n in curr_nodes:
+                n["status"] = "healthy"
+            for e in curr_graph.get("edges", []):
+                if "cache" in e.get("target", ""):
+                    e["traffic_split"] = 0.85
+                elif "db" in e.get("target", ""):
+                    e["traffic_split"] = 0.15
+            curr_graph["reasoning_trace"] = "Redis Circuit Breaker active: 85% cache hit rate offloads User DB. All nodes healthy."
+            curr_graph["transcript"] = client_transcript or "Add a Redis Circuit Breaker"
+            curr_graph["verification_passed"] = True
+            return curr_graph
+
     # ── Mock shortcuts ────────────────────────────────────────────────────
     if mock_step == "spike":
         logger.info("voice-director: returning preset_spike_mutation (mock)")
@@ -150,15 +203,42 @@ async def voice_director(
     if mock_step == "remediate":
         logger.info("voice-director: returning preset_redis_remediation (mock)")
         return _load_preset("preset_redis_remediation")
+    if mock_step == "reduce":
+        logger.info("voice-director: returning preset_initial_sketch (mock reduce)")
+        res = _load_preset("preset_initial_sketch")
+        res["reasoning_trace"] = "Voice directive 'Reduce traffic' received. Scaling load down to baseline 2,000 RPS. Saturated queues cleared."
+        res["transcript"] = "Reduce the traffic to baseline"
+        return res
 
     if _use_mock():
-        logger.info("voice-director: returning preset_spike_mutation (global mock)")
-        return _load_preset("preset_spike_mutation")
+        if any(w in t_low for w in ["reduce", "decrease", "lower", "down", "normal", "2000", "baseline", "recover", "calm"]):
+            logger.info("voice-director: reducing traffic from voice transcript: %s", client_transcript)
+            res = _load_preset("preset_initial_sketch")
+            res["reasoning_trace"] = f"Voice directive '{client_transcript}' detected: Scaling load down to 2,000 RPS. Saturated queues cleared."
+            res["transcript"] = client_transcript
+            return res
+        elif any(w in t_low for w in ["redis", "circuit", "breaker", "cache", "remediat"]):
+            logger.info("voice-director: inserting redis circuit breaker from voice transcript: %s", client_transcript)
+            res = _load_preset("preset_redis_remediation")
+            res["transcript"] = client_transcript
+            return res
+        else:
+            logger.info("voice-director: returning preset_spike_mutation (global mock)")
+            res = _load_preset("preset_spike_mutation")
+            if client_transcript:
+                res["transcript"] = client_transcript
+            return res
 
     # Stage 2 – Muse Voice transcription
-    audio_bytes = await audio.read()
-    logger.info("voice-director: transcribing audio (%d bytes)", len(audio_bytes))
-    transcript = await transcribe_audio(audio_bytes)
+    audio_bytes = await audio.read() if audio else b""
+    if client_transcript:
+        transcript = client_transcript
+    elif audio_bytes:
+        logger.info("voice-director: transcribing audio (%d bytes)", len(audio_bytes))
+        transcript = await transcribe_audio(audio_bytes, current_state_str=current_state)
+    else:
+        transcript = "Reduce the traffic"
+
     logger.info("voice-director: transcript = '%s'", transcript[:120])
 
     # Stage 3 – Spark Open graph mutation

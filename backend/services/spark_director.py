@@ -2,6 +2,7 @@
 
 import json
 import logging
+from pathlib import Path
 import httpx
 
 from core.config import BASETEN_API_KEY, BASETEN_BASE_URL, SPARK_OPEN_MODEL
@@ -44,26 +45,26 @@ _MUTATE_SYSTEM_PROMPT = (
 
 _MOCK_COMPILED_GRAPH = {
     "reasoning_trace": (
-        "Detected 5 shapes: 1 gateway box at top, 1 service box, "
-        "1 cylinder (database), 1 small box (cache), and 1 box (ML model). "
-        "Arrows show request flow from gateway through service to DB and cache."
+        "Detected 5 shapes: 1 gateway box at left, 1 service box in middle, "
+        "and 3 storage/model components on right (User DB, Redis Cache, ML model). "
+        "Arrows show request flow from gateway through auth to databases and cache."
     ),
     "incoming_rps": 2000,
     "nodes": [
         {"id": "gw-1", "label": "API Gateway", "node_type": "gateway",
-         "x": 0.14, "y": 0.15, "capacity_rps": 10000, "base_latency_ms": 3.0,
+         "x": 0.05, "y": 0.35, "capacity_rps": 10000, "base_latency_ms": 3.0,
          "status": "healthy", "icon_url": None},
         {"id": "svc-auth", "label": "Auth Service", "node_type": "service",
-         "x": 0.37, "y": 0.31, "capacity_rps": 5000, "base_latency_ms": 12.0,
+         "x": 0.36, "y": 0.35, "capacity_rps": 5000, "base_latency_ms": 12.0,
          "status": "healthy", "icon_url": None},
         {"id": "db-user", "label": "User DB", "node_type": "database",
-         "x": 0.62, "y": 0.33, "capacity_rps": 3000, "base_latency_ms": 25.0,
+         "x": 0.72, "y": 0.08, "capacity_rps": 3000, "base_latency_ms": 25.0,
          "status": "healthy", "icon_url": None},
         {"id": "cache-redis", "label": "Redis Cache", "node_type": "cache",
-         "x": 0.82, "y": 0.31, "capacity_rps": 50000, "base_latency_ms": 1.5,
+         "x": 0.72, "y": 0.35, "capacity_rps": 50000, "base_latency_ms": 1.5,
          "status": "healthy", "icon_url": None},
         {"id": "ml-rec", "label": "ML Model", "node_type": "ml_model",
-         "x": 0.62, "y": 0.66, "capacity_rps": 1000, "base_latency_ms": 45.0,
+         "x": 0.72, "y": 0.62, "capacity_rps": 1000, "base_latency_ms": 45.0,
          "status": "healthy", "icon_url": None},
     ],
     "edges": [
@@ -72,7 +73,7 @@ _MOCK_COMPILED_GRAPH = {
         {"id": "e3", "source": "svc-auth", "target": "cache-redis", "traffic_split": 0.3},
         {"id": "e4", "source": "svc-auth", "target": "ml-rec", "traffic_split": 0.2},
     ],
-    "provenance_badges": ["SAM-3.1 grounded", "Spark Open compiled"],
+    "provenance_badges": ["SAM-3.1-SEGMENTED", "MUSE-SPARK-OPEN-1026-COMPILED"],
 }
 
 
@@ -143,19 +144,58 @@ async def mutate_graph_from_voice(current_state: str, transcript: str) -> dict:
     Returns:
         dict matching the StageMutation schema with mutations applied.
     """
-    _mock_mutation = {
-        "reasoning_trace": (
-            f"Voice transcript: '{transcript[:80]}…' – applying scenario mutation "
-            "to current graph state."
-        ),
-        "incoming_rps": 20000,
-        "focus_node_id": "db-user",
-        "nodes": _MOCK_COMPILED_GRAPH["nodes"],
-        "edges": _MOCK_COMPILED_GRAPH["edges"],
-        "generated_code": None,
-        "verification_passed": True,
-        "provenance_badges": ["Muse Voice transcribed", "Spark Open mutated"],
-    }
+    t_lower = transcript.lower()
+
+    # Determine fallback mutation from transcript
+    if any(w in t_lower for w in ["reduce", "decrease", "lower", "down", "normal", "2000", "baseline", "recover", "calm"]):
+        _mock_mutation = {
+            "reasoning_trace": (
+                f"Voice directive '{transcript}' detected: Reducing traffic from peak surge down to "
+                "baseline 2,000 RPS. Saturated database queues cleared; User DB recovered to healthy."
+            ),
+            "incoming_rps": 2000,
+            "focus_node_id": None,
+            "nodes": [
+                {**n, "status": "healthy"} for n in _MOCK_COMPILED_GRAPH["nodes"]
+            ],
+            "edges": _MOCK_COMPILED_GRAPH["edges"],
+            "generated_code": None,
+            "verification_passed": True,
+            "provenance_badges": [
+                "MUSE-VOICE-TRANSCRIBE-1.0",
+                "MUSE-SPARK-OPEN-1026-DIRECTOR",
+                "TRAFFIC-REDUCED",
+            ],
+        }
+    elif any(w in t_lower for w in ["redis", "circuit", "breaker", "cache", "remediat"]):
+        # Return circuit breaker remediation
+        cache_path = Path(__file__).resolve().parent.parent / "storage" / "cache" / "preset_redis_remediation.json"
+        if cache_path.exists():
+            _mock_mutation = json.loads(cache_path.read_text())
+        else:
+            _mock_mutation = dict(_MOCK_COMPILED_GRAPH)
+    else:
+        # Default spike shock
+        _mock_mutation = {
+            "reasoning_trace": (
+                f"Voice transcript: '{transcript[:80]}…' – 10x traffic spike scenario injected. "
+                "Incoming RPS surged to 20,000 RPS. User DB queue saturation detected."
+            ),
+            "incoming_rps": 20000,
+            "focus_node_id": "db-user",
+            "nodes": [
+                {**n, "status": "degraded" if n["id"] == "db-user" else n["status"]}
+                for n in _MOCK_COMPILED_GRAPH["nodes"]
+            ],
+            "edges": _MOCK_COMPILED_GRAPH["edges"],
+            "generated_code": None,
+            "verification_passed": True,
+            "provenance_badges": [
+                "MUSE-VOICE-TRANSCRIBE-1.0",
+                "MUSE-SPARK-OPEN-1026-DIRECTOR",
+                "SPIKE-SIMULATED",
+            ],
+        }
 
     if not BASETEN_API_KEY:
         return _mock_mutation
@@ -167,5 +207,6 @@ async def mutate_graph_from_voice(current_state: str, transcript: str) -> dict:
 
     try:
         return await _call_spark_open(_MUTATE_SYSTEM_PROMPT, user_msg)
-    except Exception:
+    except Exception as exc:
+        logger.warning("Spark Open API call failed: %s; using intelligent fallback", exc)
         return _mock_mutation

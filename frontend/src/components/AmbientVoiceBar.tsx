@@ -1,10 +1,10 @@
 "use client";
 
 import { useRef, useCallback, useEffect, useState } from "react";
-import { Mic, MicOff, AudioLines, Flame, ShieldAlert, RotateCcw } from "lucide-react";
+import { Mic, MicOff, AudioLines, Flame, ShieldAlert, RotateCcw, TrendingDown } from "lucide-react";
 
 interface AmbientVoiceBarProps {
-  onVoiceChunk: (blob: Blob) => void;
+  onVoiceChunk: (blob: Blob, transcript?: string) => void;
   onQuickCommand?: (command: string) => void;
   transcript: string;
   isRecording: boolean;
@@ -22,31 +22,130 @@ export default function AmbientVoiceBar({
   const analyserRef = useRef<AnalyserNode | null>(null);
   const waveCanvasRef = useRef<HTMLCanvasElement>(null);
   const animFrameRef = useRef<number>(0);
+  const recognitionRef = useRef<any>(null);
   const [detectedAction, setDetectedAction] = useState<string | null>(null);
+  const [liveSpeech, setLiveSpeech] = useState<string>("");
 
-  // Detect action keywords in transcript
+  // Detect action keywords in transcript or live speech
   useEffect(() => {
-    if (!transcript) {
+    const text = (liveSpeech || transcript || "").toLowerCase();
+    if (!text) {
       setDetectedAction(null);
       return;
     }
-    const lower = transcript.toLowerCase();
-    if (lower.includes("spike") || lower.includes("traffic") || lower.includes("20000"))
-      setDetectedAction("10× Traffic Surge Detected");
-    else if (lower.includes("kill") || lower.includes("down") || lower.includes("fail"))
-      setDetectedAction("Node Failure Injection");
-    else if (lower.includes("redis") || lower.includes("circuit") || lower.includes("remediat"))
+    if (
+      text.includes("reduce") ||
+      text.includes("decrease") ||
+      text.includes("lower") ||
+      text.includes("down") ||
+      text.includes("normal") ||
+      text.includes("2000") ||
+      text.includes("baseline") ||
+      text.includes("recover") ||
+      text.includes("calm")
+    ) {
+      setDetectedAction("Traffic Reduced (2,000 RPS Baseline)");
+    } else if (
+      text.includes("spike") ||
+      text.includes("surge") ||
+      text.includes("20000") ||
+      text.includes("black friday") ||
+      text.includes("10x")
+    ) {
+      setDetectedAction("10× Traffic Surge (20,000 RPS)");
+    } else if (
+      text.includes("redis") ||
+      text.includes("circuit") ||
+      text.includes("breaker") ||
+      text.includes("remediat") ||
+      text.includes("cache")
+    ) {
       setDetectedAction("Remediation: Redis Circuit Breaker");
-    else if (lower.includes("scale") || lower.includes("replica"))
+    } else if (text.includes("kill") || text.includes("fail")) {
+      setDetectedAction("Node Failure Injection");
+    } else if (text.includes("scale") || text.includes("replica")) {
       setDetectedAction("Auto-Scale Replicas");
-    else
+    } else {
       setDetectedAction("Ambient Stage Directive");
-  }, [transcript]);
+    }
+  }, [transcript, liveSpeech]);
 
   const startRecording = useCallback(async () => {
+    let capturedTranscript = "";
+
+    // 1. Browser Native Speech Recognition (WebKit / Chromium / Safari)
+    if (typeof window !== "undefined") {
+      const SpeechRec =
+        (window as unknown as { SpeechRecognition: any }).SpeechRecognition ||
+        (window as unknown as { webkitSpeechRecognition: any }).webkitSpeechRecognition;
+
+      if (SpeechRec) {
+        try {
+          const rec = new SpeechRec();
+          rec.continuous = true;
+          rec.interimResults = true;
+          rec.lang = "en-US";
+
+          rec.onresult = (event: any) => {
+            let combined = "";
+            for (let i = 0; i < event.results.length; i++) {
+              combined += event.results[i][0].transcript;
+            }
+            const clean = combined.trim();
+            if (clean) {
+              setLiveSpeech(clean);
+              capturedTranscript = clean;
+              const lower = clean.toLowerCase();
+              if (
+                lower.includes("reduce") ||
+                lower.includes("decrease") ||
+                lower.includes("lower") ||
+                lower.includes("down") ||
+                lower.includes("normal") ||
+                lower.includes("2000") ||
+                lower.includes("baseline") ||
+                lower.includes("recover") ||
+                lower.includes("calm")
+              ) {
+                onQuickCommand?.("reduce");
+              } else if (
+                lower.includes("spike") ||
+                lower.includes("surge") ||
+                lower.includes("black friday") ||
+                lower.includes("10x") ||
+                lower.includes("heavy")
+              ) {
+                onQuickCommand?.("spike");
+              } else if (
+                lower.includes("redis") ||
+                lower.includes("circuit") ||
+                lower.includes("breaker") ||
+                lower.includes("cache")
+              ) {
+                onQuickCommand?.("remediate");
+              }
+            }
+          };
+
+          rec.onerror = (e: any) => {
+            console.warn("Speech recognition error:", e);
+          };
+
+          rec.start();
+          recognitionRef.current = rec;
+        } catch (err) {
+          console.warn("SpeechRecognition init failed:", err);
+        }
+      }
+    }
+
+    // 2. Hardware Audio Stream & Analyser
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const audioCtx = new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
+      const audioCtx = new (
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
+      )();
       const source = audioCtx.createMediaStreamSource(stream);
       const analyser = audioCtx.createAnalyser();
       analyser.fftSize = 64;
@@ -60,19 +159,26 @@ export default function AmbientVoiceBar({
       });
 
       recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) onVoiceChunk(e.data);
+        if (e.data.size > 0) onVoiceChunk(e.data, capturedTranscript || liveSpeech);
       };
 
       recorder.start(3000);
       mediaRecorderRef.current = recorder;
       onToggleRecording();
     } catch (err) {
-      console.warn("Microphone not available, falling back to simulated voice mode:", err);
+      console.warn("Microphone not available, using simulated speech mode:", err);
       onToggleRecording();
     }
-  }, [onVoiceChunk, onToggleRecording]);
+  }, [onVoiceChunk, onToggleRecording, onQuickCommand, liveSpeech]);
 
   const stopRecording = useCallback(() => {
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {}
+      recognitionRef.current = null;
+    }
+
     if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
       mediaRecorderRef.current.stop();
       mediaRecorderRef.current.stream.getTracks().forEach((t) => t.stop());
@@ -119,7 +225,6 @@ export default function AmbientVoiceBar({
           ctx.fillRect(x, h - barHeight, barWidth - 1.5, barHeight);
         }
       } else if (isRecording) {
-        // Fallback synthetic wave when recording without hardware audio context
         phase += 0.08;
         ctx.strokeStyle = "#00F0FF";
         ctx.lineWidth = 2;
@@ -136,6 +241,8 @@ export default function AmbientVoiceBar({
     draw();
     return () => cancelAnimationFrame(animFrameRef.current);
   }, [isRecording]);
+
+  const activeDisplayText = liveSpeech || transcript;
 
   return (
     <div className="glass-card mx-3 my-2 px-4 py-2.5 flex items-center justify-between gap-4 border border-white/10 shadow-lg bg-[#0F0F1A]/90 backdrop-blur-xl">
@@ -168,13 +275,13 @@ export default function AmbientVoiceBar({
 
       {/* Streaming transcript display */}
       <div className="flex-1 min-w-0 px-2">
-        {transcript ? (
+        {activeDisplayText ? (
           <div className="flex items-center gap-2 animate-fade-in">
             <span className="text-[#00F0FF] font-mono text-xs font-bold shrink-0">
               MUSE-VOICE ▸
             </span>
             <p className="text-xs text-gray-200 truncate font-mono">
-              &ldquo;{transcript}&rdquo;
+              &ldquo;{activeDisplayText}&rdquo;
             </p>
           </div>
         ) : (
@@ -200,6 +307,14 @@ export default function AmbientVoiceBar({
 
         {/* Quick Voice Simulation Buttons */}
         <div className="flex items-center gap-1.5 pl-2 border-l border-white/10">
+          <button
+            onClick={() => onQuickCommand?.("reduce")}
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-mono text-[#00F0FF] bg-[#00F0FF]/10 hover:bg-[#00F0FF]/20 border border-[#00F0FF]/30 transition-all font-semibold shadow-[0_0_8px_rgba(0,240,255,0.2)]"
+            title="Spoken directive: 'Reduce the traffic back down to 2,000 RPS!'"
+          >
+            <TrendingDown size={12} />
+            Voice: Reduce Traffic
+          </button>
           <button
             onClick={() => onQuickCommand?.("spike")}
             className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-mono text-[#FFAA00] bg-[#FFAA00]/10 hover:bg-[#FFAA00]/20 border border-[#FFAA00]/30 transition-all"

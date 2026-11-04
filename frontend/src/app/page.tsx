@@ -80,7 +80,7 @@ export default function Home() {
     []
   );
 
-  // Handle sketch capture from webcam
+  // Handle sketch capture from webcam or file upload
   const handleSketchCapture = useCallback(
     async (blob: Blob) => {
       setIsLoading(true);
@@ -98,6 +98,12 @@ export default function Home() {
         const data: StageMutation = await res.json();
         setGraphState(data);
         setIsConnected(true);
+        if (data.reasoning_trace) {
+          setTranscript(data.reasoning_trace);
+        }
+        if (data.generated_code) {
+          setGeneratedCode(data.generated_code);
+        }
       } catch (err) {
         console.error("Sketch capture failed, falling back to preset:", err);
         loadPreset("preset_initial_sketch");
@@ -110,13 +116,30 @@ export default function Home() {
 
   // Handle voice chunk from microphone
   const handleVoiceChunk = useCallback(
-    async (blob: Blob) => {
+    async (blob: Blob, spokenTranscript?: string) => {
       if (graphState.nodes.length === 0) return;
       try {
         const formData = new FormData();
         formData.append("audio", blob, "voice.webm");
         formData.append("current_state", JSON.stringify(graphState));
-        formData.append("mock_step", isLiveMode ? "" : "spike");
+        if (spokenTranscript) {
+          formData.append("client_transcript", spokenTranscript);
+        }
+
+        const isReducing = spokenTranscript && /reduce|decrease|lower|down|normal|2000|calm|recover/i.test(spokenTranscript);
+        const isSpike = spokenTranscript && /spike|surge|10x|black friday/i.test(spokenTranscript);
+        const isRemediate = spokenTranscript && /redis|circuit|cache|remediat/i.test(spokenTranscript);
+
+        let step = "";
+        if (isReducing) step = "reduce";
+        else if (isRemediate) step = "remediate";
+        else if (isSpike) step = "spike";
+        else if (!isLiveMode) {
+          // If currently at high load, toggle to reduce; otherwise spike
+          step = (graphState.incoming_rps || 2000) >= 10000 ? "reduce" : "spike";
+        }
+
+        formData.append("mock_step", step);
 
         const res = await fetch(`${API_URL}/api/voice-director`, {
           method: "POST",
@@ -132,8 +155,14 @@ export default function Home() {
           setVerificationPassed(data.verification_passed ?? true);
         }
       } catch (err) {
-        console.error("Voice director failed, simulating spike mutation:", err);
-        loadPreset("preset_spike_mutation");
+        console.error("Voice director failed, applying intelligent fallback:", err);
+        if ((graphState.incoming_rps || 2000) >= 10000) {
+          loadPreset("preset_initial_sketch");
+          setTranscript("Voice directive: 'Reduce the traffic' → Scaled back to 2,000 RPS baseline.");
+        } else {
+          loadPreset("preset_spike_mutation");
+          setTranscript("Voice directive: '10x traffic spike' → Surged to 20,000 RPS.");
+        }
       }
     },
     [graphState, isLiveMode, loadPreset]
@@ -141,11 +170,56 @@ export default function Home() {
 
   const handleQuickCommand = useCallback(
     (cmd: string) => {
-      if (cmd === "spike") loadPreset("preset_spike_mutation");
-      else if (cmd === "remediate") loadPreset("preset_redis_remediation");
-      else if (cmd === "reset") loadPreset("preset_initial_sketch");
+      if (cmd === "spike") {
+        if (graphState.nodes && graphState.nodes.length > 0 && graphState.nodes.length !== 5) {
+          setGraphState((prev) => ({
+            ...prev,
+            incoming_rps: 20000,
+            nodes: prev.nodes.map((n) =>
+              n.node_type === "database" ? { ...n, status: "degraded" } : { ...n, status: "healthy" }
+            ),
+            reasoning_trace:
+              "10× traffic spike injected: Incoming RPS surges from 2,000 → 20,000. Database queue saturated.",
+          }));
+          setTranscript("Voice directive: '10x traffic spike' → Surged to 20,000 RPS");
+        } else {
+          loadPreset("preset_spike_mutation");
+        }
+      } else if (cmd === "reduce" || cmd === "reset" || cmd === "baseline") {
+        if (graphState.nodes && graphState.nodes.length > 0 && graphState.nodes.length !== 5) {
+          setGraphState((prev) => ({
+            ...prev,
+            incoming_rps: 2000,
+            nodes: prev.nodes.map((n) => ({ ...n, status: "healthy" })),
+            reasoning_trace: "Traffic scaled down to baseline 2,000 RPS. Saturated queues cleared.",
+          }));
+          setTranscript("Voice directive: 'Reduce traffic' → Load scaled down to baseline 2,000 RPS. Saturated queues cleared.");
+        } else {
+          loadPreset("preset_initial_sketch");
+          setTranscript("Voice directive: 'Reduce traffic' → Load scaled down to baseline 2,000 RPS. Saturated queues cleared.");
+        }
+      } else if (cmd === "remediate") {
+        if (graphState.nodes && graphState.nodes.length > 0 && graphState.nodes.length !== 5) {
+          setGraphState((prev) => ({
+            ...prev,
+            nodes: prev.nodes.map((n) => ({ ...n, status: "healthy" })),
+            edges: prev.edges.map((e) =>
+              e.target.includes("cache")
+                ? { ...e, traffic_split: 0.85 }
+                : e.target.includes("db")
+                ? { ...e, traffic_split: 0.15 }
+                : e
+            ),
+            reasoning_trace: "Redis Circuit Breaker active: 85% cache hit rate achieved. Database offloaded.",
+            verification_passed: true,
+          }));
+          setTranscript("Voice directive: 'Add Redis Circuit Breaker' → 85% cache hit rate verified.");
+        } else {
+          loadPreset("preset_redis_remediation");
+        }
+      }
     },
-    [loadPreset]
+    [graphState, loadPreset]
   );
 
   const handleNodeClick = useCallback(

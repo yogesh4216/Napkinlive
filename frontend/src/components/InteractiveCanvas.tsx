@@ -40,28 +40,98 @@ export default function InteractiveCanvas({
   );
 
   // Convert ArchNodes → React Flow Nodes with structured, non-overlapping spacing
-  const rfNodes: Node[] = useMemo(
-    () =>
-      archNodes.map((n) => {
-        // Generous scaling so 210px nodes never collide
-        const posX = Math.round((n.x ?? 0) * 880 + 30);
-        const posY = Math.round((n.y ?? 0) * 440 + 20);
+  const rfNodes: Node[] = useMemo(() => {
+    // 1. Initial positions scaled to generous canvas dimensions
+    const positions = archNodes.map((n) => ({
+      id: n.id,
+      x: Math.round((n.x ?? 0) * 1050 + 50),
+      y: Math.round((n.y ?? 0) * 540 + 35),
+    }));
 
-        return {
-          id: n.id,
-          type: "system",
-          position: { x: posX, y: posY },
-          data: {
-            label: n.label,
-            node_type: n.node_type,
-            status: n.status,
-            icon_url: n.icon_url,
-            metrics: metrics[n.id],
-          },
-        };
-      }),
-    [archNodes, metrics]
-  );
+    // 2. Iterative collision avoidance relaxation pass
+    // Guarantee minimum horizontal separation of 270px and vertical separation of 170px
+    const MIN_DIST_X = 270;
+    const MIN_DIST_Y = 170;
+
+    for (let iter = 0; iter < 25; iter++) {
+      let collided = false;
+      for (let i = 0; i < positions.length; i++) {
+        for (let j = i + 1; j < positions.length; j++) {
+          const dx = positions[j].x - positions[i].x;
+          const dy = positions[j].y - positions[i].y;
+          const absDx = Math.abs(dx);
+          const absDy = Math.abs(dy);
+
+          if (absDx < MIN_DIST_X && absDy < MIN_DIST_Y) {
+            collided = true;
+            if (absDx < 120) {
+              // Vertically aligned column
+              const neededY = MIN_DIST_Y - absDy;
+              const shiftY = Math.ceil(neededY / 2) + 15;
+              if (dy >= 0) {
+                positions[j].y += shiftY;
+                positions[i].y = Math.max(25, positions[i].y - shiftY);
+              } else {
+                positions[i].y += shiftY;
+                positions[j].y = Math.max(25, positions[j].y - shiftY);
+              }
+            } else if (absDy < 80) {
+              // Horizontally aligned row
+              const neededX = MIN_DIST_X - absDx;
+              const shiftX = Math.ceil(neededX / 2) + 20;
+              if (dx >= 0) {
+                positions[j].x += shiftX;
+                positions[i].x = Math.max(30, positions[i].x - shiftX);
+              } else {
+                positions[i].x += shiftX;
+                positions[j].x = Math.max(30, positions[j].x - shiftX);
+              }
+            } else {
+              // Diagonal overlap: push along axis of minimal overlap
+              const overlapX = MIN_DIST_X - absDx;
+              const overlapY = MIN_DIST_Y - absDy;
+              if (overlapY < overlapX) {
+                const shiftY = Math.ceil(overlapY / 2) + 15;
+                if (dy >= 0) {
+                  positions[j].y += shiftY;
+                  positions[i].y = Math.max(25, positions[i].y - shiftY);
+                } else {
+                  positions[i].y += shiftY;
+                  positions[j].y = Math.max(25, positions[j].y - shiftY);
+                }
+              } else {
+                const shiftX = Math.ceil(overlapX / 2) + 20;
+                if (dx >= 0) {
+                  positions[j].x += shiftX;
+                  positions[i].x = Math.max(30, positions[i].x - shiftX);
+                } else {
+                  positions[i].x += shiftX;
+                  positions[j].x = Math.max(30, positions[j].x - shiftX);
+                }
+              }
+            }
+          }
+        }
+      }
+      if (!collided) break;
+    }
+
+    return archNodes.map((n) => {
+      const pos = positions.find((p) => p.id === n.id) || { x: 50, y: 50 };
+      return {
+        id: n.id,
+        type: "system",
+        position: { x: pos.x, y: pos.y },
+        data: {
+          label: n.label,
+          node_type: n.node_type,
+          status: n.status,
+          icon_url: n.icon_url,
+          metrics: metrics[n.id],
+        },
+      };
+    });
+  }, [archNodes, metrics]);
 
   // Convert ArchEdges → Synchronized PacketTrafficEdges
   const rfEdges: Edge[] = useMemo(() => {

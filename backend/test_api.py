@@ -31,19 +31,22 @@ def test_presets():
         print(f"✓ Preset '{name}' endpoint passed ({len(data['nodes'])} nodes)")
 
 
-def test_ground_sketch_mock():
-    # Create a small dummy image in memory
-    img = np.zeros((100, 100, 3), dtype=np.uint8)
-    _, buf = cv2.imencode(".jpg", img)
-    files = {"image": ("sketch.jpg", buf.tobytes(), "image/jpeg")}
-    data = {"mock": "true"}
+def test_ground_sketch_vision():
+    # Test uploaded image grounding with real paper sketch
+    with open("storage/sample_paper_sketch.png", "rb") as f:
+        files = {"image": ("sketch.png", f.read(), "image/png")}
+    data = {"mock": "false"}
 
     resp = client.post("/api/ground-sketch", files=files, data=data)
     assert resp.status_code == 200
     result = resp.json()
     assert "nodes" in result
-    assert result["incoming_rps"] == 2000
-    print("✓ /api/ground-sketch mock endpoint passed")
+    assert len(result["nodes"]) >= 3
+    node_labels = [n["label"] for n in result["nodes"]]
+    assert any("Gateway" in l or "API" in l for l in node_labels)
+    assert any("Auth" in l for l in node_labels)
+    assert any("Cache" in l or "Redis" in l for l in node_labels)
+    print(f"✓ /api/ground-sketch vision grounding passed ({len(result['nodes'])} nodes: {node_labels})")
 
 
 def test_voice_director_mock():
@@ -72,6 +75,29 @@ def test_voice_director_mock():
     assert len(rem_data["nodes"]) == 6
     assert rem_data["verification_passed"] is True
     print("✓ /api/voice-director remediate mock passed")
+
+    # Test reduce mock
+    resp_red = client.post(
+        "/api/voice-director",
+        files=files,
+        data={"current_state": "{}", "mock_step": "reduce"},
+    )
+    assert resp_red.status_code == 200
+    red_data = resp_red.json()
+    assert red_data["incoming_rps"] == 2000
+    assert red_data["nodes"][2]["status"] == "healthy"
+    print("✓ /api/voice-director reduce mock passed (2000 RPS, healthy nodes)")
+
+    # Test reduce via client transcript
+    resp_tx = client.post(
+        "/api/voice-director",
+        files=files,
+        data={"current_state": json.dumps({"incoming_rps": 20000}), "client_transcript": "please reduce the traffic down to normal"},
+    )
+    assert resp_tx.status_code == 200
+    tx_data = resp_tx.json()
+    assert tx_data["incoming_rps"] == 2000
+    print("✓ /api/voice-director voice transcript 'reduce the traffic' passed")
 
 
 def test_code_verifier():
@@ -109,7 +135,7 @@ if __name__ == "__main__":
     print("\n--- Running NapkinLive Test Suite ---")
     test_health()
     test_presets()
-    test_ground_sketch_mock()
+    test_ground_sketch_vision()
     test_voice_director_mock()
     test_code_verifier()
     test_frame_delta()
