@@ -20,7 +20,7 @@ import json
 import logging
 import pathlib
 
-from fastapi import FastAPI, File, Form, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from core.config import META_API_KEY, ENABLE_MOCK_FALLBACK
@@ -30,7 +30,7 @@ from services.voice_transcriber import transcribe_audio
 from services.spark_director import compile_graph_from_sketch, mutate_graph_from_voice
 from services.visual_stylist import generate_node_icon
 from services.code_verifier import verify_generated_code
-from services.sketch_vision import parse_sketch_image
+from services.sketch_vision import SketchParseError, parse_sketch_image
 
 # ── Logging ───────────────────────────────────────────────────────────────────
 logging.basicConfig(level=logging.INFO)
@@ -40,6 +40,7 @@ logger = logging.getLogger("napkinlive")
 STORAGE_DIR = pathlib.Path(__file__).parent / "storage"
 STORAGE_DIR.mkdir(exist_ok=True)
 CACHE_DIR = STORAGE_DIR / "cache"
+MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 
 # ── FastAPI app ───────────────────────────────────────────────────────────────
 app = FastAPI(
@@ -105,22 +106,24 @@ async def ground_sketch(
     """
     image_bytes = await image.read()
     logger.info("ground-sketch: received sketch image (%d bytes), mock=%s", len(image_bytes), mock)
-    try:
-        (STORAGE_DIR / "last_uploaded_sketch.png").write_bytes(image_bytes)
-    except Exception as e:
-        logger.warning("Could not save last_uploaded_sketch: %s", e)
+    if not image_bytes:
+        raise HTTPException(status_code=400, detail="The uploaded file is empty.")
+    if len(image_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Image is too large (max 15 MB).")
 
-    # 1. Parse uploaded image using computer vision & OCR grounding
+    # 1. Parse the uploaded diagram (box detection, OCR, arrow tracing).
+    #    Runs in a worker thread so OCR doesn't block other requests.
+    #    Failures are reported to the user instead of silently swapping in the
+    #    demo preset, which made every new architecture look like the sample.
     try:
-        graph = parse_sketch_image(image_bytes)
+        graph = await asyncio.to_thread(parse_sketch_image, image_bytes)
         logger.info("ground-sketch: vision grounding produced %d nodes", len(graph.get("nodes", [])))
+    except SketchParseError as exc:
+        logger.info("ground-sketch: could not parse diagram: %s", exc)
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
-        logger.warning("ground-sketch: vision grounding failed: %s; using preset", exc)
-        graph = _load_preset("preset_initial_sketch")
-
-    # If mock flag is True and no vision nodes, return preset
-    if _use_mock(mock) and not graph.get("nodes"):
-        return _load_preset("preset_initial_sketch")
+        logger.exception("ground-sketch: vision grounding crashed")
+        raise HTTPException(status_code=500, detail=f"Diagram analysis failed: {exc}")
 
     # 2. Parallel icon generation with fast timeout (doesn't block UI)
     nodes = graph.get("nodes", [])
@@ -137,13 +140,6 @@ async def ground_sketch(
 
     if nodes:
         await asyncio.gather(*[_fetch_icon(n) for n in nodes])
-
-    if "provenance_badges" not in graph:
-        graph["provenance_badges"] = []
-    graph["provenance_badges"] = list(
-        set(graph["provenance_badges"])
-        | {"SAM-3.1-GROUNDED", "CV-CONTOUR-GROUNDED", "MUSE-SPARK-OPEN-COMPILED"}
-    )
 
     logger.info("ground-sketch: pipeline complete – %d nodes", len(nodes))
     return graph
@@ -200,10 +196,11 @@ async def voice_director(
         if mock_step == "remediate" or any(w in t_low for w in ["redis", "circuit", "breaker", "cache"]):
             for n in curr_nodes:
                 n["status"] = "healthy"
+            types = {n.get("id"): n.get("node_type") for n in curr_nodes}
             for e in curr_graph.get("edges", []):
-                if "cache" in e.get("target", ""):
+                if types.get(e.get("target")) == "cache":
                     e["traffic_split"] = 0.85
-                elif "db" in e.get("target", ""):
+                elif types.get(e.get("target")) == "database":
                     e["traffic_split"] = 0.15
             curr_graph["reasoning_trace"] = "Redis Circuit Breaker active: 85% cache hit rate offloads storage. All nodes healthy."
             curr_graph["transcript"] = client_transcript or "Add a Redis Circuit Breaker"

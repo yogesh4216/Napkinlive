@@ -89,29 +89,47 @@ export default function Home() {
         formData.append("image", blob);
         formData.append("mock", (!isLiveMode).toString());
 
-        const res = await fetch(`${API_URL}/api/ground-sketch`, {
-          method: "POST",
-          body: formData,
-        });
-        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        let res: Response;
+        try {
+          res = await fetch(`${API_URL}/api/ground-sketch`, {
+            method: "POST",
+            body: formData,
+          });
+        } catch {
+          setIsConnected(false);
+          setTranscript(`⚠ Could not reach the backend at ${API_URL}. Is it running?`);
+          return;
+        }
+        setIsConnected(true);
+
+        if (!res.ok) {
+          // Keep the current graph and tell the user why their diagram wasn't read,
+          // instead of silently replacing it with the demo preset.
+          let detail = `HTTP ${res.status}`;
+          try {
+            const body = await res.json();
+            if (body?.detail) detail = String(body.detail);
+          } catch {
+            /* non-JSON error body */
+          }
+          setTranscript(`⚠ Couldn't read that diagram: ${detail}`);
+          return;
+        }
 
         const data: StageMutation = await res.json();
         setGraphState(data);
-        setIsConnected(true);
+        setGeneratedCode(data.generated_code || null);
         if (data.reasoning_trace) {
           setTranscript(data.reasoning_trace);
         }
-        if (data.generated_code) {
-          setGeneratedCode(data.generated_code);
-        }
       } catch (err) {
-        console.error("Sketch capture failed, falling back to preset:", err);
-        loadPreset("preset_initial_sketch");
+        console.error("Sketch capture failed:", err);
+        setTranscript("⚠ Something went wrong while reading the diagram. See the browser console.");
       } finally {
         setIsLoading(false);
       }
     },
-    [isLiveMode, loadPreset]
+    [isLiveMode]
   );
 
   // Handle voice chunk from microphone
@@ -232,13 +250,12 @@ export default function Home() {
           setGraphState((prev) => ({
             ...prev,
             nodes: prev.nodes.map((n) => ({ ...n, status: "healthy" })),
-            edges: prev.edges.map((e) =>
-              e.target.includes("cache")
-                ? { ...e, traffic_split: 0.85 }
-                : e.target.includes("db")
-                ? { ...e, traffic_split: 0.15 }
-                : e
-            ),
+            edges: prev.edges.map((e) => {
+              const targetType = prev.nodes.find((n) => n.id === e.target)?.node_type;
+              if (targetType === "cache") return { ...e, traffic_split: 0.85 };
+              if (targetType === "database") return { ...e, traffic_split: 0.15 };
+              return e;
+            }),
             reasoning_trace: "Redis Circuit Breaker active: 85% cache hit rate achieved. Storage offloaded.",
             verification_passed: true,
           }));

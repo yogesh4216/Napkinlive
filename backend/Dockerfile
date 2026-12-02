@@ -2,9 +2,11 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# Install system dependencies for OpenCV
+# System dependencies: Tesseract OCR (reads box labels in uploaded diagrams),
+# glib for OpenCV, curl for the compose healthcheck.
+# (libgl1-mesa-glx is not needed by opencv-python-headless and no longer exists in Debian.)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libgl1-mesa-glx libglib2.0-0 curl \
+    tesseract-ocr tesseract-ocr-eng libglib2.0-0 curl \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

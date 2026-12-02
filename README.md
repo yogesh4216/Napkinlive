@@ -77,6 +77,15 @@ Open [http://localhost:3000](http://localhost:3000)
 
 ### Option B: Manual Setup
 
+**Prerequisite: Tesseract OCR** (reads the labels inside your boxes; the Docker image already includes it):
+
+```bash
+brew install tesseract              # macOS
+sudo apt-get install tesseract-ocr  # Debian / Ubuntu
+```
+
+If it's installed somewhere unusual, set `TESSERACT_CMD=/path/to/tesseract`.
+
 **Backend:**
 ```bash
 cd backend
@@ -98,6 +107,16 @@ Open [http://localhost:3000](http://localhost:3000)
 ### 🎮 Mock Mode (No API Keys Needed)
 
 Click the **"Cached Instant Replay"** toggle in the top navbar to use pre-recorded responses. This lets judges, voters, and reviewers experience the full 3-stage pipeline with zero configuration.
+
+---
+
+### ✏️ Tips for uploading your own architecture
+
+- Draw each component as a **closed box** (rectangles or database cylinders) with a dark pen on plain paper or a whiteboard.
+- Write the label **inside** the box.
+- Connect boxes with **arrows**; the arrowhead marks the direction of traffic. If no arrows can be traced, connections are inferred from the layout and the reasoning trace says so.
+- Container outlines (e.g. a "VPC" frame around several boxes) are ignored automatically.
+- If a diagram can't be read, the app keeps your current graph and shows the reason in the bottom bar.
 
 ---
 

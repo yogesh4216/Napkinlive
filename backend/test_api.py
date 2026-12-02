@@ -1,15 +1,18 @@
 """End-to-end validation test suite for NapkinLive backend."""
 
 import asyncio
-import io
 import json
-import numpy as np
+import pathlib
+
 import cv2
+import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 from main import app
 from core.frame_delta import has_significant_sketch_change
 from services.code_verifier import verify_generated_code
+from services.sketch_vision import TESSERACT_CMD, classify_node_type
 
 client = TestClient(app)
 
@@ -31,22 +34,105 @@ def test_presets():
         print(f"✓ Preset '{name}' endpoint passed ({len(data['nodes'])} nodes)")
 
 
-def test_ground_sketch_vision():
-    # Test uploaded image grounding with real paper sketch
-    with open("storage/sample_paper_sketch.png", "rb") as f:
-        files = {"image": ("sketch.png", f.read(), "image/png")}
-    data = {"mock": "false"}
+HERE = pathlib.Path(__file__).resolve().parent
+needs_ocr = pytest.mark.skipif(TESSERACT_CMD is None, reason="tesseract OCR is not installed")
 
-    resp = client.post("/api/ground-sketch", files=files, data=data)
+
+def _upload(png: bytes):
+    return client.post(
+        "/api/ground-sketch",
+        files={"image": ("sketch.png", png, "image/png")},
+        data={"mock": "false"},
+    )
+
+
+def _edges_by_label(result):
+    lab = {n["id"]: n["label"] for n in result["nodes"]}
+    return {(lab[e["source"]], lab[e["target"]]) for e in result["edges"]}
+
+
+def _draw_box(img, x, y, w, h, label):
+    cv2.rectangle(img, (x, y), (x + w, y + h), (0, 0, 0), 2)
+    (tw, th), _ = cv2.getTextSize(label, cv2.FONT_HERSHEY_SIMPLEX, 0.8, 2)
+    cv2.putText(img, label, (x + (w - tw) // 2, y + (h + th) // 2),
+                cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 0, 0), 2, cv2.LINE_AA)
+
+
+def _branching_diagram() -> bytes:
+    """A new architecture (not the sample): Web -> Gateway -> {Orders, Users}; Orders -> {Postgres, Kafka}."""
+    img = np.full((800, 1300, 3), 255, np.uint8)
+    W, H = 220, 100
+    pos = {
+        "Web": (40, 350), "Gateway": (360, 350), "Users": (700, 150),
+        "Orders": (700, 550), "Postgres": (1040, 450), "Kafka": (1040, 660),
+    }
+    for label, (x, y) in pos.items():
+        _draw_box(img, x, y, W, H, label)
+
+    def right(k):
+        return (pos[k][0] + W, pos[k][1] + H // 2)
+
+    def left(k):
+        return (pos[k][0], pos[k][1] + H // 2)
+
+    for a, b in [("Web", "Gateway"), ("Gateway", "Users"), ("Gateway", "Orders"),
+                 ("Orders", "Postgres"), ("Orders", "Kafka")]:
+        cv2.arrowedLine(img, right(a), left(b), (0, 0, 0), 2, cv2.LINE_AA, tipLength=0.08)
+    return cv2.imencode(".png", img)[1].tobytes()
+
+
+@needs_ocr
+def test_ground_sketch_sample():
+    resp = _upload((HERE / "storage" / "sample_paper_sketch.png").read_bytes())
     assert resp.status_code == 200
     result = resp.json()
-    assert "nodes" in result
-    assert len(result["nodes"]) >= 3
-    node_labels = [n["label"] for n in result["nodes"]]
-    assert any("Gateway" in l or "API" in l for l in node_labels)
-    assert any("Auth" in l for l in node_labels)
-    assert any("Cache" in l or "Redis" in l for l in node_labels)
-    print(f"✓ /api/ground-sketch vision grounding passed ({len(result['nodes'])} nodes: {node_labels})")
+    labels = [n["label"] for n in result["nodes"]]
+    assert labels == ["API Gateway", "Auth SVC", "DB", "Redis Cache"], labels
+    assert _edges_by_label(result) == {
+        ("API Gateway", "Auth SVC"), ("Auth SVC", "DB"), ("Auth SVC", "Redis Cache"),
+    }
+    print(f"✓ sample sketch grounded: {labels}")
+
+
+@needs_ocr
+def test_ground_sketch_new_architecture():
+    """A diagram that isn't the demo must come back with its own labels and its drawn arrows."""
+    resp = _upload(_branching_diagram())
+    assert resp.status_code == 200, resp.text
+    result = resp.json()
+    types = {n["label"]: n["node_type"] for n in result["nodes"]}
+    assert set(types) == {"Web", "Gateway", "Users", "Orders", "Postgres", "Kafka"}, types
+    assert types["Postgres"] == "database" and types["Kafka"] == "queue" and types["Gateway"] == "gateway"
+    assert _edges_by_label(result) == {
+        ("Web", "Gateway"), ("Gateway", "Users"), ("Gateway", "Orders"),
+        ("Orders", "Postgres"), ("Orders", "Kafka"),
+    }
+    # fan-out splits traffic evenly
+    splits = {(e["source"], e["target"]): e["traffic_split"] for e in result["edges"]}
+    assert all(abs(s - 0.5) < 0.01 for (src, _), s in splits.items() if src == "gateway")
+    print("✓ new architecture grounded with its own labels and arrows")
+
+
+def test_ground_sketch_rejects_blank_image():
+    blank = cv2.imencode(".png", np.full((600, 800, 3), 255, np.uint8))[1].tobytes()
+    resp = _upload(blank)
+    assert resp.status_code == 422
+    assert "two components" in resp.json()["detail"]
+
+
+def test_ground_sketch_rejects_non_image():
+    resp = _upload(b"this is not an image")
+    assert resp.status_code == 422
+
+
+def test_classify_node_type():
+    assert classify_node_type("User Service") == "service"
+    assert classify_node_type("Users DB") == "database"
+    assert classify_node_type("Email Service") == "service"
+    assert classify_node_type("Redis") == "cache"
+    assert classify_node_type("Kafka") == "queue"
+    assert classify_node_type("API Gateway") == "gateway"
+    assert classify_node_type("Inference API") == "ml_model"
 
 
 def test_voice_director_mock():
@@ -135,7 +221,11 @@ if __name__ == "__main__":
     print("\n--- Running NapkinLive Test Suite ---")
     test_health()
     test_presets()
-    test_ground_sketch_vision()
+    test_ground_sketch_sample()
+    test_ground_sketch_new_architecture()
+    test_ground_sketch_rejects_blank_image()
+    test_ground_sketch_rejects_non_image()
+    test_classify_node_type()
     test_voice_director_mock()
     test_code_verifier()
     test_frame_delta()
