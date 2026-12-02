@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useCallback, useEffect, useState } from "react";
+import { theme } from "@/lib/theme";
 import { Mic, MicOff, AudioLines, Flame, ShieldAlert, RotateCcw, TrendingDown } from "lucide-react";
 
 interface AmbientVoiceBarProps {
@@ -219,14 +220,14 @@ export default function AmbientVoiceBar({
           const barHeight = (dataArray[i] / 255) * h * 0.9;
           const x = i * barWidth;
           const gradient = ctx.createLinearGradient(0, h, 0, h - barHeight);
-          gradient.addColorStop(0, "rgba(0, 240, 255, 0.4)");
-          gradient.addColorStop(1, "rgba(255, 0, 229, 0.9)");
+          gradient.addColorStop(0, "rgba(91, 91, 214, 0.35)");
+          gradient.addColorStop(1, theme.violet);
           ctx.fillStyle = gradient;
           ctx.fillRect(x, h - barHeight, barWidth - 1.5, barHeight);
         }
       } else if (isRecording) {
         phase += 0.08;
-        ctx.strokeStyle = "#00F0FF";
+        ctx.strokeStyle = theme.accent;
         ctx.lineWidth = 2;
         ctx.beginPath();
         for (let x = 0; x < w; x += 4) {
@@ -245,30 +246,30 @@ export default function AmbientVoiceBar({
   const activeDisplayText = liveSpeech || transcript;
 
   return (
-    <div className="glass-card mx-3 my-2 px-4 py-2.5 flex items-center justify-between gap-4 border border-white/10 shadow-lg bg-[#0F0F1A]/90 backdrop-blur-xl">
+    <div className="glass-card mx-3 my-2 px-4 py-2.5 flex items-center justify-between gap-4 border border-line shadow-card bg-panel backdrop-blur-xl">
       {/* Mic trigger & status */}
       <div className="flex items-center gap-3 shrink-0">
         <button
           onClick={isRecording ? stopRecording : startRecording}
           className={`relative flex items-center justify-center w-10 h-10 rounded-full transition-all duration-300 ${
             isRecording
-              ? "bg-[#FF3366] text-white shadow-[0_0_20px_rgba(255,51,102,0.6)] animate-pulse"
-              : "bg-[#00F0FF]/15 text-[#00F0FF] border border-[#00F0FF]/40 hover:bg-[#00F0FF]/25 hover:shadow-[0_0_15px_rgba(0,240,255,0.3)]"
+              ? "bg-bad text-white animate-pulse"
+              : "bg-accent/15 text-accent border border-accent/40 hover:bg-accent/25"
           }`}
           title={isRecording ? "Stop voice streaming" : "Start live voice stream (Muse Voice Transcribe 1.0)"}
         >
           {isRecording ? <MicOff size={18} /> : <Mic size={18} />}
           {isRecording && (
-            <span className="absolute -inset-1 rounded-full border border-[#FF3366] animate-ping opacity-75" />
+            <span className="absolute -inset-1 rounded-full border border-bad animate-ping opacity-75" />
           )}
         </button>
 
         {/* Waveform Canvas */}
-        <div className="w-24 h-7 rounded-md overflow-hidden bg-[#0A0A0F] border border-white/5 flex items-center justify-center">
+        <div className="w-24 h-7 rounded-md overflow-hidden bg-subtle border border-line flex items-center justify-center">
           {isRecording ? (
             <canvas ref={waveCanvasRef} className="w-full h-full" />
           ) : (
-            <AudioLines size={14} className="text-gray-600 opacity-60" />
+            <AudioLines size={14} className="text-ink-3 opacity-60" />
           )}
         </div>
       </div>
@@ -277,16 +278,16 @@ export default function AmbientVoiceBar({
       <div className="flex-1 min-w-0 px-2">
         {activeDisplayText ? (
           <div className="flex items-center gap-2 animate-fade-in">
-            <span className="text-[#00F0FF] font-mono text-xs font-bold shrink-0">
+            <span className="text-accent text-xs font-bold shrink-0">
               MUSE-VOICE ▸
             </span>
-            <p className="text-xs text-gray-200 truncate font-mono">
+            <p className="text-xs text-ink truncate">
               &ldquo;{activeDisplayText}&rdquo;
             </p>
           </div>
         ) : (
-          <div className="flex items-center gap-2 text-gray-500 text-xs">
-            <span className="w-1.5 h-1.5 rounded-full bg-gray-600 animate-pulse" />
+          <div className="flex items-center gap-2 text-ink-3 text-xs">
+            <span className="w-1.5 h-1.5 rounded-full bg-line-strong animate-pulse" />
             <span className="italic">
               {isRecording
                 ? "Streaming speech to muse-voice-transcribe-1.0..."
@@ -299,17 +300,17 @@ export default function AmbientVoiceBar({
       {/* Detected action tag or quick-action triggers */}
       <div className="flex items-center gap-2 shrink-0">
         {detectedAction ? (
-          <div className="px-3 py-1 rounded-full text-[11px] font-mono font-semibold bg-[#FF00E5]/15 text-[#FF00E5] border border-[#FF00E5]/40 shadow-[0_0_12px_rgba(255,0,229,0.25)] animate-fade-in flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#FF00E5] animate-ping" />
+          <div className="px-3 py-1 rounded-full text-[11px] font-semibold bg-violet/15 text-violet border border-violet/40 animate-fade-in flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-violet animate-ping" />
             {detectedAction}
           </div>
         ) : null}
 
         {/* Quick Voice Simulation Buttons */}
-        <div className="flex items-center gap-1.5 pl-2 border-l border-white/10">
+        <div className="flex items-center gap-1.5 pl-2 border-l border-line">
           <button
             onClick={() => onQuickCommand?.("reduce")}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-mono text-[#00F0FF] bg-[#00F0FF]/10 hover:bg-[#00F0FF]/20 border border-[#00F0FF]/30 transition-all font-semibold shadow-[0_0_8px_rgba(0,240,255,0.2)]"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] text-accent bg-accent/10 hover:bg-accent/20 border border-accent/30 transition-all font-semibold"
             title="Spoken directive: 'Reduce the traffic back down to 2,000 RPS!'"
           >
             <TrendingDown size={12} />
@@ -317,7 +318,7 @@ export default function AmbientVoiceBar({
           </button>
           <button
             onClick={() => onQuickCommand?.("spike")}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-mono text-[#FFAA00] bg-[#FFAA00]/10 hover:bg-[#FFAA00]/20 border border-[#FFAA00]/30 transition-all"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] text-warn bg-warn/10 hover:bg-warn/20 border border-warn/30 transition-all"
             title="Simulate spoken prompt: 'Simulate a 10x Black Friday traffic spike!'"
           >
             <Flame size={12} />
@@ -325,7 +326,7 @@ export default function AmbientVoiceBar({
           </button>
           <button
             onClick={() => onQuickCommand?.("remediate")}
-            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-mono text-[#39FF14] bg-[#39FF14]/10 hover:bg-[#39FF14]/20 border border-[#39FF14]/30 transition-all"
+            className="flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] text-ok bg-ok/10 hover:bg-ok/20 border border-ok/30 transition-all"
             title="Simulate spoken prompt: 'Add a Redis Circuit Breaker to relieve the User DB!'"
           >
             <ShieldAlert size={12} />
@@ -333,7 +334,7 @@ export default function AmbientVoiceBar({
           </button>
           <button
             onClick={() => onQuickCommand?.("reset")}
-            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-mono text-gray-400 bg-white/5 hover:bg-white/10 border border-white/10 transition-all"
+            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-ink-2 bg-subtle hover:bg-line border border-line transition-all"
             title="Reset to baseline architecture"
           >
             <RotateCcw size={11} />

@@ -1,6 +1,7 @@
 "use client";
 
 import { BaseEdge, getBezierPath, type EdgeProps } from "@xyflow/react";
+import { theme } from "@/lib/theme";
 
 export default function PacketTrafficEdge({
   id,
@@ -27,7 +28,7 @@ export default function PacketTrafficEdge({
   const isSpike = Boolean(data?.isSpike);
   const trafficSplit = typeof data?.trafficSplit === "number" ? data.trafficSplit : undefined;
 
-  const particleColor = isDegraded ? "#FF3366" : isSpike ? "#FFAA00" : "#00F0FF";
+  const particleColor = isDegraded ? theme.bad : isSpike ? theme.warn : theme.accent;
   const duration = isSpike ? "0.85s" : "1.6s";
   const particleCount = isSpike ? 5 : 3;
   const particleRadius = isSpike ? 3.5 : 2.5;
@@ -39,9 +40,9 @@ export default function PacketTrafficEdge({
         d={edgePath}
         fill="none"
         stroke={particleColor}
-        strokeWidth={isSpike ? 4 : 2.5}
-        strokeOpacity={0.3}
-        style={{ filter: `drop-shadow(0 0 6px ${particleColor})` }}
+        strokeWidth={isSpike ? 8 : 6}
+        strokeOpacity={0.12}
+        strokeLinecap="round"
       />
 
       {/* Main Base Edge */}
@@ -52,8 +53,8 @@ export default function PacketTrafficEdge({
           ...style,
           stroke: particleColor,
           strokeWidth: isSpike ? 2.5 : 1.8,
-          strokeDasharray: "4 3",
-          strokeOpacity: 0.85,
+          strokeDasharray: "5 4",
+          strokeOpacity: 0.7,
         }}
         markerEnd={markerEnd}
       />
@@ -64,7 +65,6 @@ export default function PacketTrafficEdge({
           key={`${id}-pkt-${i}`}
           r={particleRadius}
           fill={particleColor}
-          style={{ filter: `drop-shadow(0 0 6px ${particleColor})` }}
         >
           <animateMotion
             dur={duration}
@@ -83,8 +83,8 @@ export default function PacketTrafficEdge({
             y={-9}
             width={36}
             height={18}
-            rx={4}
-            fill="#0A0A0F"
+            rx={9}
+            fill={theme.panel}
             stroke={particleColor}
             strokeWidth={1}
             strokeOpacity={0.7}
@@ -95,7 +95,7 @@ export default function PacketTrafficEdge({
             textAnchor="middle"
             fill={particleColor}
             fontSize={9}
-            fontFamily="monospace"
+            fontFamily="var(--font-inter), system-ui, sans-serif"
             fontWeight="bold"
           >
             {Math.round(trafficSplit * 100)}%

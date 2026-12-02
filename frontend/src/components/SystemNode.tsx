@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import { Handle, Position, type NodeProps } from "@xyflow/react";
 import {
   Server,
@@ -13,6 +13,7 @@ import {
   Radio,
 } from "lucide-react";
 import type { SimNodeMetrics } from "@/lib/queuePhysics";
+import { typeLabel } from "@/lib/format";
 
 interface SystemNodeData {
   label: string;
@@ -39,26 +40,26 @@ const iconMap: Record<
 function statusColor(status: string): string {
   switch (status) {
     case "healthy":
-      return "border-[#39FF14]/80 shadow-[0_0_16px_rgba(57,255,20,0.25)]";
+      return "border-line";
     case "degraded":
-      return "border-[#FFAA00] shadow-[0_0_20px_rgba(255,170,0,0.35)]";
+      return "border-warn ring-4 ring-warn/15";
     case "down":
-      return "border-[#FF3366] shadow-[0_0_25px_rgba(255,51,102,0.45)]";
+      return "border-bad ring-4 ring-bad/15";
     default:
-      return "border-gray-600 shadow-none";
+      return "border-line";
   }
 }
 
 function statusDot(status: string): string {
   switch (status) {
     case "healthy":
-      return "bg-[#39FF14] shadow-[0_0_8px_#39FF14]";
+      return "bg-ok";
     case "degraded":
-      return "bg-[#FFAA00] animate-pulse shadow-[0_0_10px_#FFAA00]";
+      return "bg-warn animate-pulse";
     case "down":
-      return "bg-[#FF3366] animate-pulse shadow-[0_0_10px_#FF3366]";
+      return "bg-bad animate-pulse";
     default:
-      return "bg-gray-500";
+      return "bg-line-strong";
   }
 }
 
@@ -68,14 +69,16 @@ function SystemNode({ data }: NodeProps) {
   const Icon = iconMap[node_type] || Server;
 
   const isBottleneck = metrics?.isBottleneck ?? false;
+  const [loadedIconUrl, setLoadedIconUrl] = useState<string | null>(null);
+  const iconLoaded = Boolean(icon_url) && loadedIconUrl === icon_url;
 
   const containerClass = useMemo(
     () =>
-      `relative rounded-2xl border-2 ${statusColor(
+      `relative rounded-[18px] border ${statusColor(
         status
-      )} bg-[#121224]/95 backdrop-blur-xl px-4 py-3 min-w-[200px] transition-all duration-300 shadow-2xl ${
-        isBottleneck ? "animate-pulse" : ""
-      }`,
+      )} ${
+        isBottleneck && status === "healthy" ? "!border-bad ring-4 ring-bad/15" : ""
+      } bg-panel px-4 py-3.5 min-w-[210px] transition-all duration-300 shadow-card hover:shadow-float`,
     [status, isBottleneck]
   );
 
@@ -84,24 +87,30 @@ function SystemNode({ data }: NodeProps) {
       <Handle
         type="target"
         position={Position.Left}
-        className="!bg-[#00F0FF] !border-[#00F0FF] !w-2.5 !h-2.5 !shadow-[0_0_8px_#00F0FF]"
+        className="!bg-panel !border-2 !border-accent !w-3 !h-3"
       />
 
       {/* Header */}
-      <div className="flex items-center gap-2.5 mb-2.5">
-        <div className="flex items-center justify-center w-8 h-8 rounded-xl bg-[#0A0A0F] border border-white/10 shrink-0">
+      <div className="flex items-center gap-2.5 mb-3">
+        <div className="relative flex items-center justify-center w-9 h-9 rounded-xl bg-accent-soft shrink-0">
+          {/* Type icon; a generated icon image replaces it only once it has loaded. */}
+          <Icon size={17} className={`text-accent ${iconLoaded ? "invisible" : ""}`} />
           {icon_url ? (
-            <img src={icon_url} alt={label} className="w-5 h-5 rounded" />
-          ) : (
-            <Icon size={16} className="text-[#00F0FF]" />
-          )}
+            <img
+              key={icon_url}
+              src={icon_url}
+              alt=""
+              className={iconLoaded ? "absolute w-6 h-6 rounded" : "hidden"}
+              onLoad={() => setLoadedIconUrl(icon_url)}
+            />
+          ) : null}
         </div>
         <div className="flex-1 min-w-0">
-          <h3 className="text-xs font-bold text-white tracking-wide truncate">
+          <h3 className="text-[13px] font-semibold text-ink truncate">
             {label}
           </h3>
-          <span className="text-[9px] font-mono text-gray-400 uppercase tracking-widest">
-            {node_type.replace(/_/g, " ")}
+          <span className="text-[11px] font-medium text-ink-3">
+            {typeLabel(node_type)}
           </span>
         </div>
         <span className={`w-2 h-2 rounded-full shrink-0 ${statusDot(status)}`} />
@@ -109,22 +118,22 @@ function SystemNode({ data }: NodeProps) {
 
       {/* Real-time Math Physics Metrics (Little's Law) */}
       {metrics && (
-        <div className="grid grid-cols-3 gap-1.5 text-center bg-[#0A0A0F]/60 rounded-lg p-1.5 border border-white/5">
+        <div className="grid grid-cols-3 gap-1 text-center bg-subtle rounded-xl px-1.5 py-2">
           <div>
-            <div className="text-[9px] font-mono text-gray-500 uppercase">RPS</div>
-            <div className="text-xs font-mono font-bold text-[#00F0FF]">
+            <div className="text-[10px] font-medium text-ink-3">RPS</div>
+            <div className="text-[13px] font-semibold text-accent">
               {metrics.arrivalRps.toLocaleString()}
             </div>
           </div>
           <div>
-            <div className="text-[9px] font-mono text-gray-500 uppercase">Latency</div>
+            <div className="text-[10px] font-medium text-ink-3">Latency</div>
             <div
-              className={`text-xs font-mono font-bold ${
+              className={`text-[13px] font-semibold ${
                 metrics.effectiveLatencyMs > 500
-                  ? "text-[#FF3366]"
+                  ? "text-bad"
                   : metrics.effectiveLatencyMs > 100
-                  ? "text-[#FFAA00]"
-                  : "text-[#39FF14]"
+                  ? "text-warn"
+                  : "text-ok"
               }`}
             >
               {metrics.effectiveLatencyMs > 9000
@@ -133,14 +142,14 @@ function SystemNode({ data }: NodeProps) {
             </div>
           </div>
           <div>
-            <div className="text-[9px] font-mono text-gray-500 uppercase">Util (ρ)</div>
+            <div className="text-[10px] font-medium text-ink-3">Util</div>
             <div
-              className={`text-xs font-mono font-bold ${
+              className={`text-[13px] font-semibold ${
                 metrics.utilization >= 0.95
-                  ? "text-[#FF3366]"
+                  ? "text-bad"
                   : metrics.utilization >= 0.75
-                  ? "text-[#FFAA00]"
-                  : "text-[#39FF14]"
+                  ? "text-warn"
+                  : "text-ok"
               }`}
             >
               {(metrics.utilization * 100).toFixed(0)}%
@@ -151,12 +160,12 @@ function SystemNode({ data }: NodeProps) {
 
       {/* Bottleneck / Drop Alert Pill */}
       {isBottleneck && (
-        <div className="flex items-center gap-1.5 mt-2 px-2 py-1 rounded-md bg-[#FF3366]/15 border border-[#FF3366]/40 shadow-sm animate-pulse">
-          <AlertTriangle size={12} className="text-[#FF3366] shrink-0" />
-          <span className="text-[10px] text-[#FF3366] font-mono font-bold">
+        <div className="flex items-center gap-1.5 mt-2.5 px-2.5 py-1 rounded-full bg-bad/10 w-fit">
+          <AlertTriangle size={12} className="text-bad shrink-0" />
+          <span className="text-[11px] text-bad font-semibold">
             {metrics?.dropRatePct
-              ? `DROP: ${metrics.dropRatePct}% PACKETS`
-              : "QUEUE SATURATED"}
+              ? `Dropping ${metrics.dropRatePct}% of requests`
+              : "Queue saturated"}
           </span>
         </div>
       )}
@@ -164,7 +173,7 @@ function SystemNode({ data }: NodeProps) {
       <Handle
         type="source"
         position={Position.Right}
-        className="!bg-[#00F0FF] !border-[#00F0FF] !w-2.5 !h-2.5 !shadow-[0_0_8px_#00F0FF]"
+        className="!bg-panel !border-2 !border-accent !w-3 !h-3"
       />
     </div>
   );

@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import "./globals.css";
+
+const inter = Inter({ subsets: ["latin"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
   title: "NapkinLive — Sketch to Simulation",
@@ -13,8 +16,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="dark h-full w-full antialiased">
-      <body className="h-full w-full m-0 p-0 flex flex-col bg-[#07070C] text-white font-sans overflow-hidden">
+    <html lang="en" className={`${inter.variable} h-full w-full antialiased`}>
+      <body className="h-full w-full m-0 p-0 flex flex-col bg-app text-ink font-sans overflow-hidden">
         {children}
       </body>
     </html>

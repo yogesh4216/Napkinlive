@@ -11,31 +11,31 @@ function getBadgeDetails(badge: string) {
   const upper = badge.toUpperCase();
   if (upper.includes("VERIFIED") || upper.includes("PASSED")) {
     return {
-      style: "bg-[#39FF14]/15 text-[#39FF14] border-[#39FF14]/40 shadow-[0_0_12px_rgba(57,255,20,0.2)]",
-      icon: <CheckCircle2 size={11} className="text-[#39FF14]" />,
+      style: "bg-ok/15 text-ok border-ok/40",
+      icon: <CheckCircle2 size={11} className="text-ok" />,
     };
   }
   if (upper.includes("RETRY") || upper.includes("FAIL")) {
     return {
-      style: "bg-[#FF3366]/15 text-[#FF3366] border-[#FF3366]/40 shadow-[0_0_12px_rgba(255,51,102,0.2)]",
-      icon: <AlertOctagon size={11} className="text-[#FF3366]" />,
+      style: "bg-bad/15 text-bad border-bad/40",
+      icon: <AlertOctagon size={11} className="text-bad" />,
     };
   }
   if (upper.includes("SPARK") || upper.includes("DIRECTOR")) {
     return {
-      style: "bg-[#FF00E5]/15 text-[#FF00E5] border-[#FF00E5]/40 shadow-[0_0_12px_rgba(255,0,229,0.2)]",
-      icon: <Cpu size={11} className="text-[#FF00E5]" />,
+      style: "bg-violet/15 text-violet border-violet/40",
+      icon: <Cpu size={11} className="text-violet" />,
     };
   }
   if (upper.includes("SAM") || upper.includes("GROUND")) {
     return {
-      style: "bg-[#00F0FF]/15 text-[#00F0FF] border-[#00F0FF]/40 shadow-[0_0_12px_rgba(0,240,255,0.2)]",
-      icon: <Layers size={11} className="text-[#00F0FF]" />,
+      style: "bg-accent/15 text-accent border-accent/40",
+      icon: <Layers size={11} className="text-accent" />,
     };
   }
   return {
-    style: "bg-white/5 text-gray-300 border-white/10",
-    icon: <Sparkles size={11} className="text-gray-400" />,
+    style: "bg-subtle text-ink border-line",
+    icon: <Sparkles size={11} className="text-ink-2" />,
   };
 }
 
@@ -43,14 +43,14 @@ export default function ProvenanceFooter({ badges }: ProvenanceFooterProps) {
   if (badges.length === 0) return null;
 
   return (
-    <div className="flex items-center gap-2 px-4 py-2 overflow-x-auto bg-[#07070B] border-t border-white/5">
+    <div className="flex items-center gap-2 px-4 py-2 overflow-x-auto bg-app border-t border-line">
       <div className="flex items-center gap-1.5 shrink-0">
-        <span className="w-1.5 h-1.5 rounded-full bg-[#00F0FF]" />
-        <span className="text-[10px] font-mono font-bold text-gray-400 uppercase tracking-widest">
-          Epistemic Provenance
+        <span className="w-1.5 h-1.5 rounded-full bg-accent" />
+        <span className="text-[11px] font-semibold text-ink-3">
+          Provenance
         </span>
       </div>
-      <div className="w-px h-3.5 bg-white/10 shrink-0" />
+      <div className="w-px h-3.5 bg-subtle shrink-0" />
       <AnimatePresence mode="popLayout">
         {badges.map((badge, i) => {
           const { style, icon } = getBadgeDetails(badge);
@@ -61,7 +61,7 @@ export default function ProvenanceFooter({ badges }: ProvenanceFooterProps) {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.85 }}
               transition={{ delay: i * 0.04 }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] font-mono font-bold border whitespace-nowrap ${style}`}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[10px] font-bold border whitespace-nowrap ${style}`}
             >
               {icon}
               {badge}

@@ -1,39 +1,43 @@
 @import "tailwindcss";
 
-/* ===== NapkinLive Dark Theme ===== */
+/* =============================================================================
+   NapkinLive — Light Theme
+   Every colour in the UI comes from these tokens. To re-skin the app, change
+   the values here (and the mirrored constants in src/lib/theme.ts, used by SVG
+   and canvas drawing that can't read CSS variables).
+   ========================================================================== */
 
 @theme {
-  --color-cyber-cyan: #00F0FF;
-  --color-cyber-magenta: #FF00E5;
-  --color-cyber-green: #39FF14;
-  --color-obsidian: #0A0A0F;
-  --color-glass: #1A1A2E;
-  --color-glass-light: #252540;
-  --color-node-healthy: #39FF14;
-  --color-node-degraded: #FFAA00;
-  --color-node-down: #FF3366;
+  /* Surfaces */
+  --color-app: #f4f5fa;        /* page background behind the three panels   */
+  --color-canvas: #f8f9fc;     /* centre stage                               */
+  --color-panel: #ffffff;      /* cards                                      */
+  --color-subtle: #f5f6fa;     /* inset areas inside cards, list rows        */
+  --color-line: #e7e9f0;       /* borders & dividers                         */
+  --color-line-strong: #d4d8e3;
 
-  --animate-pulse-glow: pulse-glow 2s ease-in-out infinite;
-  --animate-particle-flow: particle-flow 1.5s linear infinite;
-  --animate-waveform: waveform 0.4s ease-in-out infinite alternate;
+  /* Text */
+  --color-ink: #1c1f2e;        /* primary text                               */
+  --color-ink-2: #5d6278;      /* secondary text                             */
+  --color-ink-3: #9a9fb3;      /* muted labels                               */
+
+  /* Brand & status */
+  --color-accent: #5b5bd6;     /* indigo – primary actions, traffic          */
+  --color-accent-soft: #eeeefc;
+  --color-violet: #9b5de5;     /* secondary highlight                        */
+  --color-ok: #17a05d;         /* healthy                                    */
+  --color-warn: #e08a00;       /* degraded / spike                           */
+  --color-bad: #e5484d;        /* down / bottleneck                          */
+
+  /* Shape */
+  --shadow-card: 0 1px 2px rgba(23, 26, 44, 0.04), 0 6px 20px rgba(23, 26, 44, 0.06);
+  --shadow-float: 0 2px 4px rgba(23, 26, 44, 0.05), 0 12px 32px rgba(23, 26, 44, 0.12);
+  --radius-card: 18px;
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+
   --animate-fade-in: fade-in 0.3s ease-out;
   --animate-slide-up: slide-up 0.4s ease-out;
-}
-
-@keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 8px rgba(255, 51, 102, 0.3); }
-  50% { box-shadow: 0 0 24px rgba(255, 51, 102, 0.6), 0 0 48px rgba(255, 51, 102, 0.2); }
-}
-
-@keyframes particle-flow {
-  0% { transform: translateX(0); opacity: 1; }
-  80% { opacity: 1; }
-  100% { transform: translateX(100%); opacity: 0; }
-}
-
-@keyframes waveform {
-  0% { transform: scaleY(0.3); }
-  100% { transform: scaleY(1); }
 }
 
 @keyframes fade-in {
@@ -46,68 +50,65 @@
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* Base styles */
+/* Base */
 body {
-  background: #0A0A0F;
-  color: #e4e4e7;
-  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: var(--color-app);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv11", "ss01";
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #0A0A0F;
-}
+/* Numbers line up in metric tiles */
+body { font-variant-numeric: tabular-nums; }
+
+/* Scrollbars */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: #333;
-  border-radius: 3px;
+  background: var(--color-line-strong);
+  border-radius: 8px;
+  border: 2px solid var(--color-app);
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #555;
+::-webkit-scrollbar-thumb:hover { background: var(--color-ink-3); }
+
+/* Card surface used by every panel */
+.glass-card {
+  background: var(--color-panel);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 
-/* Glassmorphic card utility */
-.glass-card {
-  background: rgba(26, 26, 46, 0.8);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 12px;
+/* Small uppercase section label */
+.eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-ink-3);
 }
 
 /* React Flow overrides */
-.react-flow__background {
-  background: #0A0A0F !important;
-}
-.react-flow__edge-path {
-  stroke: #00F0FF !important;
-  stroke-width: 2 !important;
-}
-.react-flow__edge.animated .react-flow__edge-path {
-  stroke-dasharray: 5;
-  animation: dashdraw 0.5s linear infinite;
-}
-@keyframes dashdraw {
-  to { stroke-dashoffset: -10; }
-}
+.react-flow__background { background: var(--color-canvas) !important; }
+.react-flow__edge-path { stroke-width: 2 !important; }
 .react-flow__minimap {
-  background: #1A1A2E !important;
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: 8px !important;
+  background: var(--color-panel) !important;
+  border: 1px solid var(--color-line) !important;
+  border-radius: 14px !important;
+  box-shadow: var(--shadow-card);
+  overflow: hidden;
 }
 .react-flow__controls {
-  border: 1px solid rgba(255, 255, 255, 0.08) !important;
-  border-radius: 8px !important;
+  border: 1px solid var(--color-line) !important;
+  border-radius: 12px !important;
+  box-shadow: var(--shadow-card) !important;
   overflow: hidden;
 }
 .react-flow__controls-button {
-  background: #1A1A2E !important;
-  color: #e4e4e7 !important;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06) !important;
+  background: var(--color-panel) !important;
+  color: var(--color-ink-2) !important;
+  fill: var(--color-ink-2) !important;
+  border-bottom: 1px solid var(--color-line) !important;
 }
-.react-flow__controls-button:hover {
-  background: #252540 !important;
-}
+.react-flow__controls-button:hover { background: var(--color-subtle) !important; }
+.react-flow__controls-button svg { fill: var(--color-ink-2) !important; }

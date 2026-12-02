@@ -5,7 +5,6 @@ import {
   ReactFlow,
   Background,
   Controls,
-  MiniMap,
   type Node,
   type Edge,
   BackgroundVariant,
@@ -14,6 +13,7 @@ import "@xyflow/react/dist/style.css";
 import SystemNode from "./SystemNode";
 import PacketTrafficEdge from "./PacketTrafficEdge";
 import { computeGraphPhysics } from "@/lib/queuePhysics";
+import { theme } from "@/lib/theme";
 import type { ArchNode, ArchEdge } from "@/lib/types";
 import { Activity, Gauge } from "lucide-react";
 
@@ -169,9 +169,11 @@ export default function InteractiveCanvas({
   return (
     <div
       style={{ width: "100%", height: "100%", position: "relative" }}
-      className="w-full h-full bg-[#0A0A0F] overflow-hidden"
+      className="w-full h-full bg-subtle overflow-hidden"
     >
       <ReactFlow
+        // Remount when a different diagram is loaded so fitView frames the new graph
+        key={archNodes.map((n) => n.id).join("|")}
         style={{ width: "100%", height: "100%" }}
         nodes={rfNodes}
         edges={rfEdges}
@@ -184,52 +186,41 @@ export default function InteractiveCanvas({
         maxZoom={1.8}
         proOptions={{ hideAttribution: true }}
       >
-        <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color="#202035" />
+        <Background variant={BackgroundVariant.Dots} gap={24} size={1.5} color={theme.lineStrong} />
         <Controls
           position="bottom-left"
-          className="!bg-[#121224] !border !border-white/10 !rounded-xl !overflow-hidden !shadow-xl"
-        />
-        <MiniMap
-          nodeColor={(node) => {
-            const d = node.data as { status?: string };
-            if (d?.status === "down") return "#FF3366";
-            if (d?.status === "degraded") return "#FFAA00";
-            return "#39FF14";
-          }}
-          maskColor="rgba(10, 10, 15, 0.85)"
-          className="!bg-[#121224] !border !border-white/10 !rounded-xl !shadow-xl"
-          position="bottom-right"
+          className="!bg-panel !border !border-line !rounded-xl !overflow-hidden !shadow-card"
         />
       </ReactFlow>
 
       {/* Live System Telemetry HUD Bar */}
       <div className="absolute top-4 left-4 z-10 flex items-center gap-3 pointer-events-none">
-        <div className="glass-card px-3.5 py-1.5 flex items-center gap-2.5 bg-[#0F0F1A]/90 backdrop-blur-md border border-white/10 shadow-lg">
+        <div className="glass-card px-3.5 py-1.5 flex items-center gap-2.5 bg-panel backdrop-blur-md border border-line shadow-card">
           <Activity
             size={14}
-            className={incomingRps > 10000 ? "text-[#FF3366] animate-pulse" : "text-[#00F0FF]"}
+            className={incomingRps > 10000 ? "text-bad animate-pulse" : "text-accent"}
           />
-          <span className="text-[10px] font-mono text-gray-400 uppercase tracking-widest">
+          <span className="text-[10px] text-ink-2 uppercase tracking-widest">
             Traffic
           </span>
           <span
-            className={`text-sm font-mono font-bold ${
-              incomingRps > 10000 ? "text-[#FF3366]" : "text-[#00F0FF]"
+            className={`text-sm font-bold ${
+              incomingRps > 10000 ? "text-bad" : "text-accent"
             }`}
           >
             {incomingRps.toLocaleString()} RPS
           </span>
           {incomingRps > 10000 && (
-            <span className="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-[#FF3366]/20 text-[#FF3366] border border-[#FF3366]/30">
+            <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-bad/20 text-bad border border-bad/30">
               10× SPARK PEAK
             </span>
           )}
         </div>
 
-        <div className="glass-card px-3 py-1.5 flex items-center gap-2 bg-[#0F0F1A]/90 backdrop-blur-md border border-white/10 shadow-lg">
-          <Gauge size={13} className="text-[#39FF14]" />
-          <span className="text-[10px] font-mono text-gray-400">Little&apos;s Law Engine</span>
-          <span className="text-[10px] font-mono font-bold text-[#39FF14]">60 FPS</span>
+        <div className="glass-card px-3 py-1.5 flex items-center gap-2 bg-panel backdrop-blur-md border border-line shadow-card">
+          <Gauge size={13} className="text-ok" />
+          <span className="text-[10px] text-ink-2">Little&apos;s Law Engine</span>
+          <span className="text-[10px] font-bold text-ok">60 FPS</span>
         </div>
       </div>
     </div>

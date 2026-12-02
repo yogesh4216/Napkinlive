@@ -92,27 +92,27 @@ export default function WebcamSketchPane({
   }, [isActive, cameraActive, captureFrame]);
 
   return (
-    <div className="glass-card flex flex-col h-full p-3.5 gap-3 bg-[#0F0F1A]/90 border border-white/10 shadow-xl">
+    <div className="glass-card flex flex-col h-full p-3.5 gap-3 bg-panel border border-line shadow-card">
       {/* Header */}
-      <div className="flex items-center justify-between pb-2 border-b border-white/10">
+      <div className="flex items-center justify-between pb-2 border-b border-line">
         <div className="flex items-center gap-2">
-          <div className="p-1.5 rounded-lg bg-[#00F0FF]/10 text-[#00F0FF] border border-[#00F0FF]/20">
+          <div className="p-1.5 rounded-lg bg-accent/10 text-accent border border-accent/20">
             <Camera size={14} />
           </div>
           <div>
-            <h2 className="text-xs font-semibold text-white tracking-wide uppercase">
-              Paper Sketch Feed
+            <h2 className="text-sm font-semibold text-ink">
+              Paper Sketch
             </h2>
-            <span className="text-[10px] text-gray-400 font-mono">
+            <span className="text-[10px] text-ink-2">
               SAM 3.1 Spatial Grounding
             </span>
           </div>
         </div>
 
         {cameraActive && (
-          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#FF3366]/20 border border-[#FF3366]/40">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#FF3366] animate-ping" />
-            <span className="text-[10px] text-[#FF3366] font-mono font-bold uppercase tracking-wider">
+          <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-bad/20 border border-bad/40">
+            <span className="w-1.5 h-1.5 rounded-full bg-bad animate-ping" />
+            <span className="text-[10px] text-bad font-bold uppercase tracking-wider">
               Live
             </span>
           </div>
@@ -120,7 +120,7 @@ export default function WebcamSketchPane({
       </div>
 
       {/* Video Viewport / Sketch Target */}
-      <div className="relative flex-1 min-h-[220px] rounded-xl overflow-hidden bg-[#0A0A0F] border border-white/10 flex flex-col items-center justify-center group">
+      <div className="relative flex-1 min-h-[220px] rounded-xl overflow-hidden bg-subtle border border-line flex flex-col items-center justify-center group">
         <video
           ref={videoRef}
           autoPlay
@@ -134,11 +134,11 @@ export default function WebcamSketchPane({
 
         {/* Viewport Reticle / Grid Overlay */}
         <div className="absolute inset-0 pointer-events-none opacity-20">
-          <div className="w-full h-full bg-[radial-gradient(#00F0FF_1px,transparent_1px)] [background-size:16px_16px]" />
-          <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-[#00F0FF]" />
-          <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-[#00F0FF]" />
-          <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-[#00F0FF]" />
-          <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-[#00F0FF]" />
+          <div className="w-full h-full bg-[radial-gradient(var(--color-accent)_1px,transparent_1px)] [background-size:16px_16px]" />
+          <div className="absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-accent" />
+          <div className="absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-accent" />
+          <div className="absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-accent" />
+          <div className="absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-accent" />
         </div>
 
         {!cameraActive && (
@@ -147,18 +147,18 @@ export default function WebcamSketchPane({
               <img
                 src={lastCapture}
                 alt="Captured Sketch"
-                className="w-full h-36 object-contain rounded-lg border border-white/10"
+                className="w-full h-36 object-contain rounded-lg border border-line"
               />
             ) : (
               <>
-                <div className="w-12 h-12 rounded-xl bg-white/5 border border-white/10 flex items-center justify-center text-gray-400 group-hover:text-[#00F0FF] group-hover:border-[#00F0FF]/30 transition-all">
+                <div className="w-12 h-12 rounded-xl bg-subtle border border-line flex items-center justify-center text-ink-2 group-hover:text-accent group-hover:border-accent/30 transition-all">
                   <Scan size={24} />
                 </div>
                 <div>
-                  <p className="text-xs font-medium text-gray-200">
+                  <p className="text-xs font-medium text-ink">
                     Place paper sketch in frame
                   </p>
-                  <p className="text-[11px] text-gray-500 mt-0.5">
+                  <p className="text-[11px] text-ink-3 mt-0.5">
                     Webcam or mobile camera over physical marker ink
                   </p>
                 </div>
@@ -169,8 +169,8 @@ export default function WebcamSketchPane({
 
         {/* SAM 3.1 Mask badge overlay */}
         {samMasks != null && (
-          <div className="absolute top-3 right-3 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[#00F0FF]/20 text-[#00F0FF] border border-[#00F0FF]/40 backdrop-blur-md shadow-md animate-fade-in flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#00F0FF] animate-pulse" />
+          <div className="absolute top-3 right-3 px-2 py-0.5 rounded-md text-[10px] font-semibold bg-accent/20 text-accent border border-accent/40 backdrop-blur-md shadow-card animate-fade-in flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-accent animate-pulse" />
             SAM 3.1 MASKS GROUNDED
           </div>
         )}
@@ -181,10 +181,10 @@ export default function WebcamSketchPane({
         <div className="flex gap-2">
           <button
             onClick={cameraActive ? stopCamera : startCamera}
-            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold font-mono transition-all duration-200 ${
+            className={`flex-1 flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold transition-all duration-200 ${
               cameraActive
-                ? "bg-[#FF3366]/20 text-[#FF3366] border border-[#FF3366]/40 hover:bg-[#FF3366]/30"
-                : "bg-[#00F0FF]/15 text-[#00F0FF] border border-[#00F0FF]/40 hover:bg-[#00F0FF]/25 shadow-[0_0_15px_rgba(0,240,255,0.15)]"
+                ? "bg-bad/20 text-bad border border-bad/40 hover:bg-bad/30"
+                : "bg-accent/15 text-accent border border-accent/40 hover:bg-accent/25"
             }`}
           >
             {cameraActive ? <VideoOff size={14} /> : <Video size={14} />}
@@ -194,7 +194,7 @@ export default function WebcamSketchPane({
           {cameraActive && (
             <button
               onClick={captureFrame}
-              className="flex items-center justify-center gap-1.5 py-2 px-4 rounded-lg text-xs font-semibold font-mono bg-[#FF00E5]/20 text-[#FF00E5] border border-[#FF00E5]/40 hover:bg-[#FF00E5]/30 shadow-[0_0_15px_rgba(255,0,229,0.2)] transition-all"
+              className="flex items-center justify-center gap-1.5 py-2 px-4 rounded-lg text-xs font-semibold bg-violet/20 text-violet border border-violet/40 hover:bg-violet/30 transition-all"
             >
               <Camera size={14} />
               Ground
@@ -212,7 +212,7 @@ export default function WebcamSketchPane({
           />
           <button
             onClick={() => fileInputRef.current?.click()}
-            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-[11px] font-mono text-gray-300 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
+            className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-[11px] text-ink bg-subtle hover:bg-line border border-line transition-colors"
           >
             <Upload size={12} />
             Upload Photo
@@ -220,7 +220,7 @@ export default function WebcamSketchPane({
           {onSampleSelect && (
             <button
               onClick={onSampleSelect}
-              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-[11px] font-mono text-gray-300 bg-white/5 hover:bg-white/10 border border-white/10 transition-colors"
+              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-3 rounded-lg text-[11px] text-ink bg-subtle hover:bg-line border border-line transition-colors"
             >
               <FileImage size={12} />
               Sample Paper
